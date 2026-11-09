@@ -333,10 +333,39 @@ impl App {
                             Target::Param(index as i64),
                             param.name.clone(),
                         );
+                        let is_nam_model = param.display.as_deref() == Some("nam_slot");
+                        let (reading, choices) = if is_nam_model {
+                            let slot = (*value).round() as i64;
+                            let ir_name = |s: i64| {
+                                self.irs
+                                    .iter()
+                                    .find(|(index, _)| *index == s)
+                                    .map(|(_, name)| name.trim().to_owned())
+                                    .filter(|name| !name.is_empty())
+                            };
+                            let num = slot;
+                            let slot_index = slot - 1;
+                            let reading = match ir_name(slot_index) {
+                                Some(name) => format!("{num}: {name}"),
+                                None => format!("{num}: ---"),
+                            };
+                            let choices: Vec<String> = (0..session::IR_SLOTS)
+                                .map(|s| match ir_name(s) {
+                                    Some(name) => format!("{:03}: {name}", s + 1),
+                                    None => format!("{:03}: ---", s + 1),
+                                })
+                                .collect();
+                            (reading, Some(choices))
+                        } else {
+                            (
+                                catalog.format(&param, *value),
+                                catalog.choices(&param).map(<[String]>::to_vec),
+                            )
+                        };
                         Some(Control {
                             index,
-                            reading: catalog.format(&param, *value),
-                            choices: catalog.choices(&param).map(<[String]>::to_vec),
+                            reading,
+                            choices,
                             tags: self.tags_for(menu.under),
                             menu,
                             param,
@@ -526,8 +555,12 @@ impl App {
     /// only which half they belong to differs, and the pedal tells them apart.
     fn set_param(&mut self, position: i64, index: usize, mut value: f32, kind: Kind, paired: bool) {
         if let Some(slot) = self.chain.iter_mut().find(|b| b.position == position) {
-            if !paired && index == hx_catalog::NAM_LITE_MODEL_PARAM
-                && self.catalog.as_ref().is_some_and(|catalog| catalog.is_nam_lite(slot.model))
+            if !paired
+                && index == hx_catalog::NAM_LITE_MODEL_PARAM
+                && self
+                    .catalog
+                    .as_ref()
+                    .is_some_and(|catalog| catalog.is_nam_lite(slot.model))
             {
                 value = value.round();
                 if slot.values.get(index) == Some(&value) {
@@ -717,7 +750,7 @@ fn control_cell(
     let mut current = control.value;
     let mut changed = false;
     let mut parts: Vec<Response> = Vec::new();
-    let menu_like = param.kind == Kind::Enum && control.choices.is_some();
+    let menu_like = control.choices.is_some();
     match (param.kind, &control.choices) {
         (Kind::Switch, _) => {
             let mut child = ui.new_child(
@@ -733,7 +766,7 @@ fn control_cell(
             }
             parts.push(hit);
         }
-        (Kind::Enum, Some(choices)) => {
+        (_, Some(choices)) => {
             let width = (cell - 6.0).min(96.0);
             let mut child = ui.new_child(
                 egui::UiBuilder::new()
@@ -744,17 +777,29 @@ fn control_cell(
                     ))
                     .layout(egui::Layout::left_to_right(egui::Align::Center)),
             );
+            let chosen = ((current - param.min).round().max(0.0) as usize)
+                .min(choices.len().saturating_sub(1));
+            let tooltip = match choices.get(chosen) {
+                Some(full) => format!("{}: {full}", param.name),
+                None => format!("{}: choose", param.name),
+            };
             let button = theme::Button::new(&control.reading)
                 .small()
                 .trailing(Icon::ChevronDown)
                 .min_width(width)
+                .max_width(width)
                 .show(&mut child)
-                .on_hover_text(format!("{}: choose", param.name));
-            let chosen = current.round().max(0.0) as usize;
+                .on_hover_text(tooltip);
+            let menu_width = choices
+                .iter()
+                .map(|s| s.len())
+                .max()
+                .map(|len| (len as f32 * 7.5 + 44.0).clamp(220.0, 360.0))
+                .unwrap_or(220.0);
             // Its own id: the button's default one is the right-click
             // assignment menu's too, which closes on a click and so shut the
             // list in the frame it opened.
-            theme::menu(220.0)
+            theme::menu(menu_width)
                 .id(button.id.with("choices"))
                 .max_height(320.0)
                 .show(&button, |ui| {
@@ -763,7 +808,7 @@ fn control_cell(
                         if theme::menu_item(ui, on.then_some(Icon::Check), label, None).clicked()
                             && !on
                         {
-                            current = n as f32;
+                            current = n as f32 + param.min;
                             changed = true;
                         }
                     }

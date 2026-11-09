@@ -15,6 +15,38 @@ fn layout(ui: &Ui, text: &str, font: egui::FontId, colour: Color32) -> Arc<Galle
     ui.painter().layout_no_wrap(text.to_owned(), font, colour)
 }
 
+/// One line of text that fits `width`, ending in an ellipsis where it had to
+/// be cut. egui does the cutting, in the one layout it would run anyway.
+fn layout_within(
+    ui: &Ui,
+    text: &str,
+    font: egui::FontId,
+    colour: Color32,
+    width: f32,
+) -> Arc<Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, colour);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+    ui.painter().layout_job(job)
+}
+
+/// `text` as it fits `width` on one line: whole, or cut short and ending in
+/// an ellipsis. fastframe-ui lays a button's label out again, unwrapped, so
+/// the cut is made in the text it is handed.
+fn fit(ui: &Ui, text: &str, font: egui::FontId, width: f32) -> String {
+    let galley = layout_within(ui, text, font, Color32::PLACEHOLDER, width);
+    if !galley.elided {
+        return text.to_owned();
+    }
+    let kept = galley
+        .rows
+        .first()
+        .map_or(0, |row| row.glyphs.len().saturating_sub(1));
+    text.chars()
+        .take(kept)
+        .chain(std::iter::once('\u{2026}'))
+        .collect()
+}
+
 fn centred_galley(ui: &Ui, galley: Arc<Galley>, left: f32, centre_y: f32) {
     let pos = Pos2::new(left, centre_y - galley.size().y / 2.0);
     ui.painter().galley(pos, galley, Color32::PLACEHOLDER);
@@ -82,6 +114,7 @@ pub struct Button<'a> {
     size: Size,
     enabled: bool,
     min_width: f32,
+    max_width: Option<f32>,
 }
 
 impl<'a> Button<'a> {
@@ -95,6 +128,7 @@ impl<'a> Button<'a> {
             size: Size::Medium,
             enabled: true,
             min_width: 0.0,
+            max_width: None,
         }
     }
 
@@ -151,6 +185,11 @@ impl<'a> Button<'a> {
         self
     }
 
+    pub fn max_width(mut self, width: f32) -> Self {
+        self.max_width = Some(width);
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> Response {
         let Button {
             label,
@@ -161,19 +200,43 @@ impl<'a> Button<'a> {
             size,
             enabled,
             min_width,
+            max_width,
         } = self;
         let weight = if tone == Tone::Ghost {
             Weight::Medium
         } else {
             Weight::SemiBold
         };
+        let label_font = font(size.font(), weight);
+        // Everything but the label keeps its size, so a label that would
+        // push the button past its limit is what gives way.
+        let shortened = max_width.filter(|_| !label.is_empty()).map(|max| {
+            let controls = fastframe_ui::tokens(ui.ctx()).shape.controls;
+            let mut rest = controls.paddings[size.fastframe()] * 2.0;
+            if icon.is_some() {
+                rest += controls.icon_sizes[size.fastframe()] + controls.gaps[size.fastframe()];
+            }
+            if let Some(hint) = hint {
+                rest += 5.0
+                    + layout(ui, hint, medium(11.0), Color32::PLACEHOLDER)
+                        .size()
+                        .x;
+            }
+            if trailing.is_some() {
+                rest +=
+                    TRAILING - 3.0 + layout(ui, " ", medium(11.0), Color32::PLACEHOLDER).size().x;
+            }
+            fit(ui, label, label_font.clone(), (max - rest).max(0.0))
+        });
+        let label = shortened.as_deref().unwrap_or(label);
         // fastframe-ui's button takes one text and no trailing icon: the
         // hint rides in the label's layout, and room is left after it for
         // the chevron, painted over the button once it is drawn.
-        let text: egui::WidgetText = if hint.is_some() || trailing.is_some() {
+        let text: egui::WidgetText = if hint.is_some() || trailing.is_some() || max_width.is_some()
+        {
             let format = |font_id| egui::TextFormat::simple(font_id, Color32::PLACEHOLDER);
             let mut job = egui::text::LayoutJob::default();
-            job.append(label, 0.0, format(font(size.font(), weight)));
+            job.append(label, 0.0, format(label_font));
             if let Some(hint) = hint {
                 job.append(hint, 5.0, format(medium(11.0)));
             }
