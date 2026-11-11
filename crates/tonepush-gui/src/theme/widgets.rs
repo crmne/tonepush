@@ -41,7 +41,10 @@ fn fit(ui: &Ui, text: &str, font: egui::FontId, width: f32) -> String {
         .rows
         .first()
         .map_or(0, |row| row.glyphs.len().saturating_sub(1));
-    text.chars().take(kept).chain(std::iter::once('\u{2026}')).collect()
+    text.chars()
+        .take(kept)
+        .chain(std::iter::once('\u{2026}'))
+        .collect()
 }
 
 fn centred_galley(ui: &Ui, galley: Arc<Galley>, left: f32, centre_y: f32) {
@@ -182,6 +185,8 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// The widest the button may grow. A label that does not fit is cut
+    /// short with an ellipsis instead of pushing the button past this.
     pub fn max_width(mut self, width: f32) -> Self {
         self.max_width = Some(width);
         self
@@ -214,10 +219,14 @@ impl<'a> Button<'a> {
                 rest += controls.icon_sizes[size.fastframe()] + controls.gaps[size.fastframe()];
             }
             if let Some(hint) = hint {
-                rest += 5.0 + layout(ui, hint, medium(11.0), Color32::PLACEHOLDER).size().x;
+                rest += 5.0
+                    + layout(ui, hint, medium(11.0), Color32::PLACEHOLDER)
+                        .size()
+                        .x;
             }
             if trailing.is_some() {
-                rest += TRAILING - 3.0 + layout(ui, " ", medium(11.0), Color32::PLACEHOLDER).size().x;
+                rest +=
+                    TRAILING - 3.0 + layout(ui, " ", medium(11.0), Color32::PLACEHOLDER).size().x;
             }
             fit(ui, label, label_font.clone(), (max - rest).max(0.0))
         });
@@ -1706,28 +1715,48 @@ mod tests {
         harness.get_by_label("In another slot");
     }
 
+    /// A menu button sits in a column beside other controls, so a long name
+    /// has to shorten rather than widen the button over its neighbours.
     #[test]
-    fn button_with_max_width_does_not_exceed_limit() {
+    fn a_button_with_a_width_limit_shortens_its_label_to_fit() {
         use egui_kittest::Harness;
+        let long = "Very Long Impulse Response Name That Exceeds Width";
+        let mut checked = false;
         let mut harness = Harness::builder()
-            .with_size(egui::vec2(200.0, 100.0))
+            .with_size(egui::vec2(400.0, 100.0))
             .build_ui(|ui| {
+                // The editor's type is bound from the pass after it is
+                // installed.
                 if ui.ctx().cumulative_pass_nr() == 0 {
                     super::super::install(ui.ctx(), super::super::Appearance::Dark);
                     return;
                 }
-                let response =
-                    super::Button::new("Very Long Impulse Response Name That Exceeds Width")
+                let button = |label: &'static str| {
+                    super::Button::new(label)
                         .small()
-                        .max_width(64.0)
-                        .show(ui);
-                assert!(
-                    response.rect.width() <= 64.0,
-                    "width {} exceeds max_width 64.0",
-                    response.rect.width()
-                );
+                        .trailing(super::Icon::ChevronDown)
+                };
+                let limited = button(long).min_width(64.0).max_width(64.0).show(ui);
+                assert_eq!(limited.rect.width(), 64.0);
+                // Without a limit the same label takes the room it wants, and
+                // a label that fits is left alone by one.
+                assert!(button(long).show(ui).rect.width() > 64.0);
+                let short = button("4:1").show(ui).rect.width();
+                assert_eq!(button("4:1").max_width(200.0).show(ui).rect.width(), short);
+
+                let font = super::medium(12.0);
+                let cut = super::layout_within(ui, long, font.clone(), super::text(), 40.0);
+                assert!(cut.elided && cut.size().x <= 40.0 && cut.rows.len() == 1);
+                let last = cut.rows[0].glyphs.last().map(|glyph| glyph.chr);
+                assert_eq!(last, Some('\u{2026}'));
+                let whole = super::layout_within(ui, "4:1", font, super::text(), 40.0);
+                assert!(!whole.elided);
+                assert_eq!(whole.rows[0].glyphs.len(), 3);
+                checked = true;
             });
         harness.run_steps(2);
+        drop(harness);
+        assert!(checked, "the second pass never ran");
     }
 
     #[test]
