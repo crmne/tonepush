@@ -385,8 +385,6 @@ pub(crate) struct PedalPage {
 pub(crate) struct CardAsked {
     pub pages: bool,
     pub chevron: Response,
-    /// The card, which its menu opens under.
-    pub card: Rect,
 }
 
 /// The pedal: a drawing of one in a well, its name, how it is connected, and
@@ -407,7 +405,7 @@ pub(crate) fn device_card(ui: &mut Ui, card: &DeviceCard, chosen: bool) -> CardA
     let chevron = ui
         .interact(chevron_rect, device_card_chevron(), Sense::click())
         .on_hover_text("The pedal's pages, and letting it go");
-    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&chevron));
+    let open = egui::Popup::is_id_open(ui.ctx(), device_card_menu());
     let response = response.on_hover_text("Show the pedal's own pages");
     ui.painter().rect(
         rect,
@@ -493,7 +491,6 @@ pub(crate) fn device_card(ui: &mut Ui, card: &DeviceCard, chosen: bool) -> CardA
     CardAsked {
         pages: response.clicked() && !chevron.clicked(),
         chevron,
-        card: rect,
     }
 }
 
@@ -589,14 +586,13 @@ pub(crate) fn presets_header(
     let button = |ui: &mut Ui, right: f32, id: &str, icon: Icon, on: bool, enabled: bool| {
         let place = Rect::from_center_size(Pos2::new(right - 11.0, y + 1.0), Vec2::splat(22.0));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place).id_salt(id));
-        let mut button = theme::IconButton::new(icon)
+        // fastframe-ui tints an icon button by its state, not in a colour
+        // of its own: an on one is filled, no longer amber.
+        theme::IconButton::new(icon)
             .side(22.0, 14.0)
             .on(on)
-            .enabled(enabled);
-        if on {
-            button = button.tint(theme::accent());
-        }
-        button.show(&mut child)
+            .enabled(enabled)
+            .show(&mut child)
     };
     asked.capture = button(ui, right, "capture", Icon::Computer, false, can_capture)
         .on_hover_text("Keep every preset on the pedal, in order, as a setlist")
@@ -1563,7 +1559,6 @@ fn device_card_chevron() -> egui::Id {
 
 /// The menu the device card's chevron opens: the pedal's pages. The
 /// screenshots open it.
-#[cfg(test)]
 pub(crate) fn device_card_menu() -> egui::Id {
     egui::Id::unique("tonepush-device-card-menu").with("popup")
 }
@@ -1801,12 +1796,10 @@ impl App {
         let mut opened = None;
         let mut let_go = false;
         let mut look = false;
-        egui::Popup::menu(&asked.chevron)
-            .anchor(asked.card)
-            .align(egui::RectAlign::BOTTOM_START)
-            .gap(4.0)
-            .show(|ui| {
-                theme::menu_width(ui, 228.0);
+        theme::menu(228.0)
+            .id(device_card_menu())
+            .placement(fastframe_ui::PopoverPlacement::BottomStart)
+            .show(&asked.chevron, |ui| {
                 theme::menu_header(
                     ui,
                     &card.name,
@@ -2078,8 +2071,7 @@ impl App {
                 load = Some(index);
             }
             let by_key = row.selected && std::mem::take(&mut menu_by_key);
-            theme::context_menu_or_key(&response, by_key, |ui| {
-                theme::menu_width(ui, 276.0);
+            theme::context_menu_or_key(&response, by_key, 276.0, |ui| {
                 theme::menu_header(
                     ui,
                     &format!("{} {}", row.slot, row.name),

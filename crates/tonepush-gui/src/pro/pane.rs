@@ -688,8 +688,7 @@ impl Panel {
         // Where an empty branch passes the dry signal, taking a branch out
         // can also run the rest of its bank in series.
         let mut asked = None;
-        egui::Popup::menu(&remove).gap(4.0).show(|ui| {
-            theme::menu_width(ui, 270.0);
+        theme::menu(270.0).show(&remove, |ui| {
             if theme::menu_danger(ui, Icon::Remove, "Remove from the chain").clicked() {
                 asked = Some(chain.router().remove(fixed, position));
             }
@@ -987,31 +986,26 @@ impl Panel {
                     .min_width(width)
                     .show(&mut child)
                     .on_hover_text(format!("{}: choose", node_label(path, description)));
-                egui::Popup::menu(&button).gap(4.0).show(|ui| {
-                    theme::menu_width(ui, 220.0);
-                    egui::ScrollArea::vertical()
-                        .max_height(320.0)
-                        .show(ui, |ui| {
-                            for choice in choices {
-                                let chosen = choice == current;
-                                if theme::menu_item(
-                                    ui,
-                                    chosen.then_some(Icon::Check),
-                                    &value_text(choice),
-                                    None,
-                                )
-                                .clicked()
-                                    && !chosen
-                                {
-                                    asked = Some(Asked {
-                                        path: path.clone(),
-                                        description: description.clone(),
-                                        before: current.clone(),
-                                        value: choice.clone(),
-                                    });
-                                }
-                            }
-                        });
+                theme::menu(220.0).max_height(320.0).show(&button, |ui| {
+                    for choice in choices {
+                        let chosen = choice == current;
+                        if theme::menu_item(
+                            ui,
+                            chosen.then_some(Icon::Check),
+                            &value_text(choice),
+                            None,
+                        )
+                        .clicked()
+                            && !chosen
+                        {
+                            asked = Some(Asked {
+                                path: path.clone(),
+                                description: description.clone(),
+                                before: current.clone(),
+                                value: choice.clone(),
+                            });
+                        }
+                    }
                 });
                 node_label(path, description)
             }
@@ -1444,33 +1438,29 @@ fn model_cell(ui: &mut Ui, model: &ModelCell, height: f32) -> Option<Asked> {
             library_noun(model.library).to_lowercase()
         ));
     let mut asked = None;
-    egui::Popup::menu(&button).gap(4.0).show(|ui| {
-        theme::menu_width(ui, 280.0);
+    theme::menu(280.0).max_height(360.0).show(&button, |ui| {
         theme::menu_header(
             ui,
             &format!("{}s on the pedal", library_noun(model.library)),
             Some(&model.choices.len().to_string()),
         );
-        egui::ScrollArea::vertical()
-            .max_height(360.0)
-            .show(ui, |ui| {
-                for (slot, name) in &model.choices {
-                    let value = Value::String(name.clone());
-                    let chosen = value == model.current;
-                    let hint = format!("{:02}", slot + 1);
-                    if theme::menu_item(ui, chosen.then_some(Icon::Check), name, Some(&hint))
-                        .clicked()
-                        && !chosen
-                    {
-                        asked = Some(Asked {
-                            path: model.path.clone(),
-                            description: model.description.clone(),
-                            before: model.current.clone(),
-                            value,
-                        });
-                    }
+        {
+            for (slot, name) in &model.choices {
+                let value = Value::String(name.clone());
+                let chosen = value == model.current;
+                let hint = format!("{:02}", slot + 1);
+                if theme::menu_item(ui, chosen.then_some(Icon::Check), name, Some(&hint)).clicked()
+                    && !chosen
+                {
+                    asked = Some(Asked {
+                        path: model.path.clone(),
+                        description: model.description.clone(),
+                        before: model.current.clone(),
+                        value,
+                    });
                 }
-            });
+            }
+        }
     });
     asked
 }

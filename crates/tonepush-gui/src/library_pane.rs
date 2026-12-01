@@ -454,16 +454,13 @@ impl App {
             let tools = theme::IconButton::new(Icon::SlidersHorizontal)
                 .show(ui)
                 .on_hover_text("Filter, pedals, columns and account");
-            egui::Popup::menu(&tools)
-                .align(egui::RectAlign::BOTTOM_END)
-                .gap(4.0)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .show(|ui| {
-                    theme::menu_width(ui, 240.0);
-                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+            theme::menu(240.0)
+                .placement(fastframe_ui::PopoverPlacement::BottomEnd)
+                .show(&tools, |ui| {
+                    ui.ui().spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
                     egui::Frame::new()
                         .inner_margin(egui::Margin::same(6))
-                        .show(ui, |ui| {
+                        .show(ui.ui(), |ui| {
                             ui.horizontal_wrapped(|ui| {
                                 if showing != LibraryView::Setlists && !mine {
                                     self.filter_button(ui);

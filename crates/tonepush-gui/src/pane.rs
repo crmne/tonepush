@@ -657,9 +657,6 @@ fn bypass_cell(
             (None, _) => "Click to put this under a footswitch or a CC".to_owned(),
         });
     let popup = crate::bypass_popup_id(view.position);
-    if name.clicked() {
-        egui::Popup::toggle_id(ui.ctx(), popup);
-    }
     let strip = Rect::from_min_size(
         Pos2::new(rect.left(), label.bottom() + 4.0),
         Vec2::new(cell, 18.0),
@@ -667,26 +664,23 @@ fn bypass_cell(
     let mut parts = vec![pressed, name.clone()];
     for tagged in tag_row(ui, strip, tags, ("bypass", view.position)) {
         if tagged.clicked() {
-            egui::Popup::toggle_id(ui.ctx(), popup);
+            fastframe_ui::Menu::open_at(ui.ctx(), popup, tagged.rect.left_bottom());
         }
         parts.push(tagged);
     }
-    egui::Popup::from_response(&name)
-        .id(popup)
-        .open_memory(None)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-        .show(|ui| {
-            if let Some(chose) = assign_menu(ui, &view.menu) {
-                asked.bypass = Some(BypassAction::Assign(chose));
-            }
-        });
+    // A right-click on any part opens the same menu, at the pointer.
     for part in &parts {
-        part.context_menu(|ui| {
-            if let Some(chose) = assign_menu(ui, &view.menu) {
-                asked.bypass = Some(BypassAction::Assign(chose));
+        if part.secondary_clicked() {
+            if let Some(at) = part.interact_pointer_pos() {
+                fastframe_ui::Menu::open_at(ui.ctx(), popup, at);
             }
-        });
+        }
     }
+    theme::menu(260.0).id(popup).show(&name, |ui| {
+        if let Some(chose) = assign_menu(ui, &view.menu) {
+            asked.bypass = Some(BypassAction::Assign(chose));
+        }
+    });
 }
 
 /// One control: its knob, switch or menu, the reading under it (click to
@@ -752,25 +746,19 @@ fn control_cell(
             // Its own id: the button's default one is the right-click
             // assignment menu's too, which closes on a click and so shut the
             // list in the frame it opened.
-            egui::Popup::menu(&button)
+            theme::menu(220.0)
                 .id(button.id.with("choices"))
-                .gap(4.0)
-                .show(|ui| {
-                    theme::menu_width(ui, 220.0);
-                    egui::ScrollArea::vertical()
-                        .max_height(320.0)
-                        .show(ui, |ui| {
-                            for (n, label) in choices.iter().enumerate() {
-                                let on = n == chosen;
-                                if theme::menu_item(ui, on.then_some(Icon::Check), label, None)
-                                    .clicked()
-                                    && !on
-                                {
-                                    current = n as f32;
-                                    changed = true;
-                                }
-                            }
-                        });
+                .max_height(320.0)
+                .show(&button, |ui| {
+                    for (n, label) in choices.iter().enumerate() {
+                        let on = n == chosen;
+                        if theme::menu_item(ui, on.then_some(Icon::Check), label, None).clicked()
+                            && !on
+                        {
+                            current = n as f32;
+                            changed = true;
+                        }
+                    }
                 });
             parts.push(button);
         }
@@ -897,9 +885,6 @@ fn control_cell(
             ),
             None => format!("{}. Click to put it under a pedal or a switch", param.name),
         });
-    if name.clicked() {
-        egui::Popup::toggle_id(ui.ctx(), popup);
-    }
     let strip = Rect::from_min_size(
         Pos2::new(rect.left(), label.bottom() + 4.0),
         Vec2::new(cell, 18.0),
@@ -907,28 +892,25 @@ fn control_cell(
     let tags: &[TagSpec] = if chips { &control.tags } else { &[] };
     for tagged in tag_row(ui, strip, tags, ("control", position, key)) {
         if tagged.clicked() {
-            egui::Popup::toggle_id(ui.ctx(), popup);
+            fastframe_ui::Menu::open_at(ui.ctx(), popup, tagged.rect.left_bottom());
         }
         parts.push(tagged);
     }
     let index = control.index as i64;
-    egui::Popup::from_response(&name)
-        .id(popup)
-        .open_memory(None)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
-        .show(|ui| {
-            if let Some(chose) = assign_menu(ui, &control.menu) {
-                asked.assign = Some((index, chose));
-            }
-        });
-    parts.push(name);
+    parts.push(name.clone());
+    // A right-click on any part opens the same menu, at the pointer.
     for part in &parts {
-        part.context_menu(|ui| {
-            if let Some(chose) = assign_menu(ui, &control.menu) {
-                asked.assign = Some((index, chose));
+        if part.secondary_clicked() {
+            if let Some(at) = part.interact_pointer_pos() {
+                fastframe_ui::Menu::open_at(ui.ctx(), popup, at);
             }
-        });
+        }
     }
+    theme::menu(260.0).id(popup).show(&name, |ui| {
+        if let Some(chose) = assign_menu(ui, &control.menu) {
+            asked.assign = Some((index, chose));
+        }
+    });
     if changed {
         // Integer parameters drawn as knobs move in whole native steps.
         if param.kind == Kind::Enum {
@@ -940,8 +922,10 @@ fn control_cell(
 
 /// The one assignment menu, for a knob and for a block's on/off alike: what
 /// drives it, and what each source already carries.
-pub(crate) fn assign_menu(ui: &mut Ui, menu: &AssignMenu) -> Option<AssignAction> {
-    theme::menu_width(ui, 260.0);
+pub(crate) fn assign_menu(
+    ui: &mut fastframe_ui::MenuUi<'_>,
+    menu: &AssignMenu,
+) -> Option<AssignAction> {
     theme::menu_header(ui, &format!("Control {} with", menu.name), None);
     let mut action = None;
     let none = menu.under.is_none();
@@ -1212,8 +1196,7 @@ fn copy_snapshot_button(
         .show(ui)
         .on_hover_text("Copy what this snapshot sets over another, keeping its name");
     let mut chosen = None;
-    egui::Popup::menu(&button).gap(4.0).show(|ui| {
-        theme::menu_width(ui, 220.0);
+    theme::menu(220.0).show(&button, |ui| {
         theme::menu_header(ui, &format!("Copy {name} over"), None);
         for (index, other) in others {
             if theme::menu_item(ui, None, &format!("{} {other}", index + 1), None).clicked() {
@@ -1858,13 +1841,12 @@ impl App {
             ui.spacing_mut().item_spacing.x = 10.0;
             theme::caption(ui, "Type");
             let asked = theme::segmented(ui, "split-type", &segments, chosen, false);
-            for (index, rect) in asked.rects.iter().enumerate() {
-                ui.interact(
-                    *rect,
-                    ui.scope_id().with(("split-hint", index)),
-                    Sense::hover(),
-                )
-                .on_hover_text(crate::split_type_hint(&family[index].name));
+            // fastframe-ui's tabs take no hover of their own: the bar's
+            // explains the chosen type.
+            if let (Some(response), Some(index)) = (&asked.response, chosen) {
+                response
+                    .clone()
+                    .on_hover_text(crate::split_type_hint(&family[index].name));
             }
             if let Some(index) = asked.clicked.filter(|index| Some(*index) != chosen) {
                 picked = crate::number_of(catalog, &family[index].id);
@@ -1895,8 +1877,7 @@ impl App {
                 .small()
                 .trailing(Icon::ChevronDown)
                 .show(ui);
-            egui::Popup::menu(&button).gap(4.0).show(|ui| {
-                theme::menu_width(ui, 240.0);
+            theme::menu(240.0).show(&button, |ui| {
                 for (index, label) in choices.iter().enumerate() {
                     let on = index as i64 == current;
                     if theme::menu_item(ui, on.then_some(Icon::Check), label, None).clicked() && !on
@@ -2102,8 +2083,7 @@ impl App {
                 if response.clicked() {
                     open = Some(row.source);
                 }
-                response.context_menu(|ui| {
-                    theme::menu_width(ui, 230.0);
+                theme::menu(230.0).show_context(&response, |ui| {
                     theme::menu_header(ui, &row.name, Some(&source_tag(row.source)));
                     if theme::menu_item(ui, Some(Icon::ArrowRight), "Open", None).clicked() {
                         open = Some(row.source);
@@ -3195,7 +3175,7 @@ impl App {
                     12.0,
                     theme::muted(),
                 );
-                egui::Popup::menu(&response).gap(4.0).show(|ui| {
+                theme::menu(240.0).show(&response, |ui| {
                     pick = self.snapshot_menu(ui, index, name, colours.as_deref(), led);
                 });
             } else if response.clicked() {
@@ -3209,17 +3189,16 @@ impl App {
     /// snapshots in one, its name, and copying it over another.
     fn snapshot_menu(
         &self,
-        ui: &mut Ui,
+        ui: &mut fastframe_ui::MenuUi<'_>,
         index: usize,
         name: &str,
         colours: Option<&[String]>,
         led: Option<(usize, String)>,
     ) -> Option<HeadAsk> {
         let mut ask = None;
-        theme::menu_width(ui, 240.0);
         theme::menu_header(ui, &format!("{} {name}", index + 1), None);
         if let (Some(colours), Some((colour, _))) = (colours, led) {
-            ui.horizontal(|ui| {
+            ui.ui().horizontal(|ui| {
                 ui.add_space(8.0);
                 ui.vertical(|ui| {
                     ui.set_width(220.0);
@@ -3228,7 +3207,7 @@ impl App {
                     }
                 });
             });
-            ui.add_space(4.0);
+            ui.ui().add_space(4.0);
             theme::menu_separator(ui);
         }
         if theme::menu_item(ui, Some(Icon::TextCursorInput), "Rename", None).clicked() {

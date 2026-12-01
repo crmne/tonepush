@@ -152,38 +152,33 @@ fn setting_control(
         Some(NodeKind::Enum | NodeKind::Array | NodeKind::PropertyList) => {
             if let Some((off, on)) = toggle_choices(description) {
                 let mut lit = *current == on;
-                if theme::toggle(ui, &mut lit, theme::accent()).changed() {
+                if theme::switch(ui, &mut lit).changed() {
                     changed = Some(if lit { on } else { off });
                 }
             } else {
                 let choices = selector_choices(snapshot, description);
                 let button = crate::pages::choice_button(ui, &value_text(current));
-                egui::Popup::menu(&button).gap(4.0).show(|ui| {
-                    theme::menu_width(ui, 220.0);
-                    egui::ScrollArea::vertical()
-                        .max_height(320.0)
-                        .show(ui, |ui| {
-                            for choice in choices {
-                                let chosen = choice == *current;
-                                if theme::menu_item(
-                                    ui,
-                                    chosen.then_some(Icon::Check),
-                                    &value_text(&choice),
-                                    None,
-                                )
-                                .clicked()
-                                    && !chosen
-                                {
-                                    changed = Some(choice);
-                                }
-                            }
-                        });
+                theme::menu(220.0).max_height(320.0).show(&button, |ui| {
+                    for choice in choices {
+                        let chosen = choice == *current;
+                        if theme::menu_item(
+                            ui,
+                            chosen.then_some(Icon::Check),
+                            &value_text(&choice),
+                            None,
+                        )
+                        .clicked()
+                            && !chosen
+                        {
+                            changed = Some(choice);
+                        }
+                    }
                 });
             }
         }
         Some(NodeKind::Item) if current.is_boolean() => {
             let mut lit = current.as_bool().unwrap_or_default();
-            if theme::toggle(ui, &mut lit, theme::accent()).changed() {
+            if theme::switch(ui, &mut lit).changed() {
                 changed = Some(Value::Bool(lit));
             }
         }

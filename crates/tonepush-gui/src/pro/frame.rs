@@ -262,22 +262,22 @@ impl Panel {
                 }
             }
             let by_key = row.selected && std::mem::take(&mut menu_by_key);
-            theme::context_menu_or_key(&response, by_key, |ui| {
-                theme::menu_width(ui, 276.0);
+            theme::context_menu_or_key(&response, by_key, 276.0, |ui| {
                 theme::menu_header(
                     ui,
                     &format!("{} {}", row.slot, row.name),
                     Some("on the pedal"),
                 );
-                let guarded_item = |ui: &mut Ui, icon: Icon, text: &str, keys: &[&str]| {
-                    if guarded {
-                        theme::menu_keyed(ui, Some(icon), text, keys, true).clicked()
-                    } else {
-                        theme::menu_disabled(ui, Some(icon), text, Some("after a backup"))
-                            .on_hover_text(&refusal);
-                        false
-                    }
-                };
+                let guarded_item =
+                    |ui: &mut fastframe_ui::MenuUi<'_>, icon: Icon, text: &str, keys: &[&str]| {
+                        if guarded {
+                            theme::menu_keyed(ui, Some(icon), text, keys, true).clicked()
+                        } else {
+                            theme::menu_disabled(ui, Some(icon), text, Some("after a backup"))
+                                .on_hover_text(&refusal);
+                            false
+                        }
+                    };
                 if guarded_item(ui, Icon::TextCursorInput, "Rename", &["F2"]) {
                     rename_start = Some(Some((index, row.name.clone())));
                 }

@@ -1004,36 +1004,15 @@ impl App {
                     } else {
                         format!("Keep in {}", set_aside.slot)
                     };
-                    let (action, chevron) = theme::split_button(
+                    let (action, _) = theme::split_button(
                         ui,
-                        egui::Id::unique("audition-keep"),
                         &label,
                         (!small).then_some("Enter"),
                         !loading,
-                    );
-                    if let Some(t) = nudge {
-                        // Ctrl S points here: what plays is saved once kept.
-                        ui.ctx()
-                            .request_repaint_after(std::time::Duration::from_millis(16));
-                        let ring = action.rect.union(chevron.rect).expand(2.0 + 5.0 * t);
-                        ui.painter().rect_stroke(
-                            ring,
-                            CornerRadius::same(9),
-                            Stroke::new(2.0, theme::alpha(theme::accent(), 1.0 - t)),
-                            egui::StrokeKind::Outside,
-                        );
-                    }
-                    keep = action
-                        .on_hover_text(format!(
-                            "Make it {}'s edit: Save writes it, Undo brings back {}",
-                            set_aside.slot, set_aside.name
-                        ))
-                        .clicked();
-                    egui::Popup::menu(&chevron)
-                        .align(egui::RectAlign::BOTTOM_END)
-                        .gap(6.0)
-                        .show(|ui| {
-                            theme::menu_width(ui, 300.0);
+                        theme::menu(300.0)
+                            .id(keep_menu())
+                            .placement(fastframe_ui::PopoverPlacement::BottomEnd),
+                        |ui| {
                             let read_only = self
                                 .pro_active()
                                 .then(|| self.pro.read_only_firmware())
@@ -1114,7 +1093,26 @@ impl App {
                                 ),
                             };
                             theme::menu_note(ui, &note);
-                        });
+                        },
+                    );
+                    if let Some(t) = nudge {
+                        // Ctrl S points here: what plays is saved once kept.
+                        ui.ctx()
+                            .request_repaint_after(std::time::Duration::from_millis(16));
+                        let ring = action.rect.expand(2.0 + 5.0 * t);
+                        ui.painter().rect_stroke(
+                            ring,
+                            CornerRadius::same(9),
+                            Stroke::new(2.0, theme::alpha(theme::accent(), 1.0 - t)),
+                            egui::StrokeKind::Outside,
+                        );
+                    }
+                    keep |= action
+                        .on_hover_text(format!(
+                            "Make it {}'s edit: Save writes it, Undo brings back {}",
+                            set_aside.slot, set_aside.name
+                        ))
+                        .clicked();
                     if let Source::Setlist { slot, hash, .. } = &heard.source {
                         let label = format!("Send to {}", self.active_slot_label(*slot));
                         let refused = self.put_refusal();
@@ -1472,7 +1470,6 @@ impl App {
 }
 
 /// The menu Keep's chevron opens. The screenshots open it.
-#[cfg(test)]
 pub(crate) fn keep_menu() -> egui::Id {
     egui::Id::unique("audition-keep").with("menu").with("popup")
 }

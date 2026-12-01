@@ -1427,8 +1427,7 @@ impl App {
             if facts.effect {
                 let copied = self.copied_block;
                 let mut action = None;
-                response.context_menu(|ui| {
-                    theme::menu_width(ui, 220.0);
+                theme::menu(220.0).show_context(&response, |ui| {
                     theme::menu_header(ui, &facts.name, Some(&facts.caption));
                     if theme::menu_item(ui, Some(Icon::LayoutGrid), "Change model…", None).clicked()
                     {

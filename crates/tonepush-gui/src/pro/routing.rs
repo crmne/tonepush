@@ -1152,8 +1152,7 @@ fn chain_menu(ui: &mut Ui, chain: &Chain, rect: Rect, editable: bool) -> Option<
         .show(&mut child)
         .on_hover_text("The whole chain: load the default one, or clear it");
     let mut asked = None;
-    egui::Popup::menu(&button).gap(4.0).show(|ui| {
-        theme::menu_width(ui, 250.0);
+    theme::menu(250.0).show(&button, |ui| {
         theme::menu_header(ui, "The chain", None);
         match chain.node.defaulted() {
             Some(default) if default != *chain.router() => {
@@ -1197,8 +1196,7 @@ fn tile_menu(
 ) -> Option<Asked> {
     let fixed = chain.fixed();
     let mut asked = None;
-    response.context_menu(|ui| {
-        theme::menu_width(ui, 260.0);
+    theme::menu(260.0).show_context(response, |ui| {
         theme::menu_header(ui, name, Some(&format!("Position {}", position + 1)));
         if pinned {
             theme::menu_disabled(ui, Some(Icon::LayoutGrid), "Replace…", Some("fixed"));

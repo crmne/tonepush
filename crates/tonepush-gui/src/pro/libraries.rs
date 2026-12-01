@@ -797,19 +797,21 @@ impl Panel {
                             .small()
                             .show(ui)
                             .on_hover_text("More");
-                        egui::Popup::menu(&more)
-                            .align(egui::RectAlign::BOTTOM_END)
-                            .gap(4.0)
-                            .show(|ui| {
-                                theme::menu_width(ui, 220.0);
-                                let item = |ui: &mut Ui, icon: Icon, text: &str, enabled: bool| {
-                                    if enabled {
-                                        theme::menu_item(ui, Some(icon), text, None).clicked()
-                                    } else {
-                                        theme::menu_disabled(ui, Some(icon), text, None);
-                                        false
-                                    }
-                                };
+                        theme::menu(220.0)
+                            .placement(fastframe_ui::PopoverPlacement::BottomEnd)
+                            .show(&more, |ui| {
+                                let item =
+                                    |ui: &mut fastframe_ui::MenuUi<'_>,
+                                     icon: Icon,
+                                     text: &str,
+                                     enabled: bool| {
+                                        if enabled {
+                                            theme::menu_item(ui, Some(icon), text, None).clicked()
+                                        } else {
+                                            theme::menu_disabled(ui, Some(icon), text, None);
+                                            false
+                                        }
+                                    };
                                 replace = item(ui, Icon::Upload, "Replace with a file…", writable);
                                 if state.info.movable {
                                     up = item(
@@ -1026,8 +1028,7 @@ impl Panel {
                             .trailing(Icon::ChevronDown)
                             .enabled(self.online && !self.busy)
                             .show(ui);
-                        egui::Popup::menu(&side).gap(4.0).show(|ui| {
-                            theme::menu_width(ui, 200.0);
+                        theme::menu(200.0).show(&side, |ui| {
                             if let Some((left, _)) = &pair {
                                 if theme::menu_item(ui, None, "Left as a mono WAV", None).clicked() {
                                     export_side = Some(*left);

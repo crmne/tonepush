@@ -149,11 +149,9 @@ impl App {
         let button = choice_button(ui, &selected)
             .on_hover_text("Show tones for every pedal, or only for the one connected");
         let mut changed = false;
-        egui::Popup::menu(&button)
-            .align(egui::RectAlign::BOTTOM_END)
-            .gap(4.0)
-            .show(|ui| {
-                theme::menu_width(ui, 200.0);
+        theme::menu(200.0)
+            .placement(fastframe_ui::PopoverPlacement::BottomEnd)
+            .show(&button, |ui| {
                 let all = self.library_device_filter.is_none();
                 if theme::menu_item(ui, all.then_some(Icon::Check), "All pedals", None).clicked() {
                     self.library_device_filter = None;
@@ -224,11 +222,9 @@ impl App {
                         .show(ui)
                 };
                 let mut sign_out = false;
-                egui::Popup::menu(&button)
-                    .align(egui::RectAlign::BOTTOM_END)
-                    .gap(4.0)
-                    .show(|ui| {
-                        theme::menu_width(ui, 200.0);
+                theme::menu(200.0)
+                    .placement(fastframe_ui::PopoverPlacement::BottomEnd)
+                    .show(&button, |ui| {
                         theme::menu_header(ui, &account, Some("TonePush"));
                         if let Some(page) = self.config.profile_url.clone() {
                             if theme::menu_item(
@@ -239,13 +235,14 @@ impl App {
                             )
                             .clicked()
                             {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(page));
+                                ui.ui().ctx().open_url(egui::OpenUrl::new_tab(page));
                             }
                         }
                         if theme::menu_item(ui, Some(Icon::ExternalLink), "Open TonePush", None)
                             .clicked()
                         {
-                            ui.ctx()
+                            ui.ui()
+                                .ctx()
                                 .open_url(egui::OpenUrl::new_tab(crate::cloud::site()));
                         }
                         theme::menu_separator(ui);
@@ -666,7 +663,7 @@ impl App {
                 .show(ui)
                 .on_hover_text("Every band back to no gain, both cuts off")
                 .clicked();
-            if theme::toggle(ui, &mut on, theme::accent())
+            if theme::switch(ui, &mut on)
                 .on_hover_text("Turn the global EQ on or off")
                 .changed()
             {
@@ -762,8 +759,7 @@ impl App {
                         Kind::Choice(options) => {
                             let index = (current.round().max(0.0) as usize).min(options.len() - 1);
                             let button = choice_button(ui, options[index]);
-                            egui::Popup::menu(&button).gap(4.0).show(|ui| {
-                                theme::menu_width(ui, 200.0);
+                            theme::menu(200.0).show(&button, |ui| {
                                 for (option, label) in options.iter().enumerate() {
                                     let mark = (option == index).then_some(Icon::Check);
                                     if theme::menu_item(ui, mark, label, None).clicked() {

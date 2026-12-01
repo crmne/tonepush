@@ -92,7 +92,7 @@ impl App {
     /// row's start for Shift F10.
     pub(crate) fn open_row_menu(&mut self, ctx: &egui::Context, what: MenuFor, at: Pos2) {
         self.row_menu = Some((what, at));
-        egui::Popup::open_id(ctx, menu_id());
+        fastframe_ui::Menu::open_at(ctx, menu_id(), at);
     }
 
     /// The open row menu, over everything; what it asks is done once it
@@ -106,30 +106,31 @@ impl App {
             return;
         }
         let mut act = None;
-        let shown = egui::Popup::new(
-            menu_id(),
-            ctx.clone(),
-            egui::PopupAnchor::Position(at),
-            egui::LayerId::new(egui::Order::Foreground, menu_id()),
-        )
-        .kind(egui::PopupKind::Menu)
-        .layout(egui::Layout::top_down_justified(egui::Align::Min))
-        .style(egui::containers::menu::menu_style)
-        .open_memory(None)
-        .show(|ui| {
-            theme::menu_width(ui, 292.0);
-            act = match &what {
-                MenuFor::Tones(rows) if rows.len() > 1 => self.several_menu(ui, rows),
-                MenuFor::Tones(rows) => rows.first().and_then(|&row| self.tone_menu(ui, row)),
-                MenuFor::Cloud(row) => self.cloud_menu(ui, *row),
-                MenuFor::Setlist(index) => self.setlist_menu(ui, *index),
-                MenuFor::SetlistSlot { setlist, slot } => {
-                    self.setlist_slot_menu(ui, *setlist, *slot)
-                }
-                MenuFor::Mine(tone_id) => self.mine_menu(ui, *tone_id),
-                MenuFor::MineSetlist(id) => self.mine_setlist_menu(ui, *id),
-            };
-        });
+        // fastframe-ui's menus hang from a response, and this one opens at
+        // a point, over everything: an empty one there stands in.
+        let anchor = egui::Area::new(menu_id().with("anchor"))
+            .fixed_pos(at)
+            .order(egui::Order::Foreground)
+            .interactable(false)
+            .show(ctx, |ui| {
+                ui.allocate_response(egui::Vec2::ZERO, egui::Sense::hover())
+            })
+            .inner;
+        let shown = theme::menu(292.0)
+            .id(menu_id())
+            .show_context(&anchor, |ui| {
+                act = match &what {
+                    MenuFor::Tones(rows) if rows.len() > 1 => self.several_menu(ui, rows),
+                    MenuFor::Tones(rows) => rows.first().and_then(|&row| self.tone_menu(ui, row)),
+                    MenuFor::Cloud(row) => self.cloud_menu(ui, *row),
+                    MenuFor::Setlist(index) => self.setlist_menu(ui, *index),
+                    MenuFor::SetlistSlot { setlist, slot } => {
+                        self.setlist_slot_menu(ui, *setlist, *slot)
+                    }
+                    MenuFor::Mine(tone_id) => self.mine_menu(ui, *tone_id),
+                    MenuFor::MineSetlist(id) => self.mine_setlist_menu(ui, *id),
+                };
+            });
         if shown.is_none() {
             self.row_menu = None;
         }
@@ -167,7 +168,7 @@ impl App {
     }
 
     /// The menu of one library tone.
-    fn tone_menu(&self, ui: &mut egui::Ui, row: usize) -> Option<Act> {
+    fn tone_menu(&self, ui: &mut fastframe_ui::MenuUi<'_>, row: usize) -> Option<Act> {
         let entry = self.lib_entries.get(row)?;
         let mut act = None;
         let aside = match &entry.marker {
@@ -202,7 +203,6 @@ impl App {
         let history = library::versions_of(&entry.hash);
         if history.len() > 1 {
             theme::menu_submenu(ui, Icon::History, "Versions", |ui| {
-                theme::menu_width(ui, 220.0);
                 for version in history.iter().rev() {
                     let current = version.hash == entry.hash;
                     let words = format!(
@@ -264,7 +264,7 @@ impl App {
     }
 
     /// The menu of several library tones, chosen with Ctrl or Shift.
-    fn several_menu(&self, ui: &mut egui::Ui, rows: &[usize]) -> Option<Act> {
+    fn several_menu(&self, ui: &mut fastframe_ui::MenuUi<'_>, rows: &[usize]) -> Option<Act> {
         let mut act = None;
         let count = rows.len();
         theme::menu_header(ui, &format!("{count} tones"), Some("in your library"));
@@ -301,7 +301,7 @@ impl App {
     }
 
     /// The menu of someone's tone on TonePush: nothing to rename or delete.
-    fn cloud_menu(&self, ui: &mut egui::Ui, row: usize) -> Option<Act> {
+    fn cloud_menu(&self, ui: &mut fastframe_ui::MenuUi<'_>, row: usize) -> Option<Act> {
         let entry = self.cloud_entries.get(row)?;
         let tone = &entry.discovered.tone;
         let mut act = None;
@@ -345,7 +345,6 @@ impl App {
         theme::menu_separator(ui);
         if tone.versions.len() > 1 {
             theme::menu_submenu(ui, Icon::History, "Versions", |ui| {
-                theme::menu_width(ui, 220.0);
                 for version in tone.versions.iter().rev() {
                     let words = format!(
                         "v{}  ·  {}",
@@ -392,7 +391,7 @@ impl App {
 
     /// The menu of a setlist: a record of a night, so putting it on the
     /// pedal and capturing the pedal as its next version, never editing it.
-    fn setlist_menu(&self, ui: &mut egui::Ui, index: usize) -> Option<Act> {
+    fn setlist_menu(&self, ui: &mut fastframe_ui::MenuUi<'_>, index: usize) -> Option<Act> {
         let (_, setlist) = self.lib_setlists.get(index)?;
         let mut act = None;
         let aside = match self.setlist_marker(setlist) {
@@ -459,7 +458,6 @@ impl App {
         versions.sort_by_key(|(_, revision, _)| std::cmp::Reverse(*revision));
         if versions.len() > 1 {
             theme::menu_submenu(ui, Icon::History, "Versions", |ui| {
-                theme::menu_width(ui, 220.0);
                 for (at, revision, date) in &versions {
                     if theme::menu_item(
                         ui,
@@ -493,7 +491,12 @@ impl App {
 
     /// The menu of one slot of a setlist: it plays and goes to the pedal,
     /// and is never edited in place.
-    fn setlist_slot_menu(&self, ui: &mut egui::Ui, setlist: usize, slot: usize) -> Option<Act> {
+    fn setlist_slot_menu(
+        &self,
+        ui: &mut fastframe_ui::MenuUi<'_>,
+        setlist: usize,
+        slot: usize,
+    ) -> Option<Act> {
         let (_, list) = self.lib_setlists.get(setlist)?;
         let tone = list.slots.get(slot).filter(|tone| !tone.is_empty())?;
         let mut act = None;
@@ -548,7 +551,7 @@ impl App {
 
     /// The menu of one of your tones on TonePush. Today renaming it and
     /// making another version current publish its file again.
-    fn mine_menu(&self, ui: &mut egui::Ui, tone_id: i64) -> Option<Act> {
+    fn mine_menu(&self, ui: &mut fastframe_ui::MenuUi<'_>, tone_id: i64) -> Option<Act> {
         let row = self.mine_row(tone_id)?;
         let mut act = None;
         let aside = match row.versions() {
@@ -662,7 +665,6 @@ impl App {
             );
         } else {
             theme::menu_submenu(ui, Icon::History, "Make another version current", |ui| {
-                theme::menu_width(ui, 240.0);
                 for version in &others {
                     let words = format!(
                         "v{}  ·  {}",
@@ -725,7 +727,7 @@ impl App {
     }
 
     /// The menu of one of your setlists on TonePush.
-    fn mine_setlist_menu(&self, ui: &mut egui::Ui, id: i64) -> Option<Act> {
+    fn mine_setlist_menu(&self, ui: &mut fastframe_ui::MenuUi<'_>, id: i64) -> Option<Act> {
         let setlist = self
             .account
             .setlists
@@ -1427,7 +1429,7 @@ pub(crate) fn clipboard_events(ctx: &egui::Context) -> (bool, bool) {
 /// the few words that say why and the sentence on hover. Answers whether it
 /// was chosen.
 fn keyed(
-    ui: &mut egui::Ui,
+    ui: &mut fastframe_ui::MenuUi<'_>,
     icon: Icon,
     words: &str,
     keys: &[&str],
@@ -1443,19 +1445,8 @@ fn keyed(
 }
 
 /// The destructive row, last and in red, with its key.
-fn danger_keyed(ui: &mut egui::Ui, words: &str, keys: &[&str]) -> bool {
-    let response = theme::menu_danger(ui, Icon::Remove, words);
-    if ui.is_rect_visible(response.rect) {
-        let width = theme::keycaps_width(ui, keys);
-        theme::paint_keycaps(
-            ui,
-            response.rect.right() - 10.0 - width,
-            response.rect.center().y,
-            keys,
-            true,
-        );
-    }
-    response.clicked()
+fn danger_keyed(ui: &mut fastframe_ui::MenuUi<'_>, words: &str, keys: &[&str]) -> bool {
+    theme::menu_danger_keyed(ui, Icon::Remove, words, keys).clicked()
 }
 
 #[cfg(test)]

@@ -19,6 +19,7 @@ use std::cell::Cell;
 use egui::{Color32, Stroke, Vec2};
 
 pub mod legacy;
+pub mod look;
 pub mod paint;
 pub mod widgets;
 
@@ -288,7 +289,6 @@ tokens!(
     muted,
     faint,
     accent,
-    accent_bright,
     accent_ink,
     accent_soft,
     accent_line,
@@ -301,7 +301,6 @@ tokens!(
     info,
     info_soft,
     led_off,
-    scrim,
 );
 
 /// `colour` at `alpha`, as CSS's `color-mix(colour a%, transparent)`.
@@ -369,6 +368,9 @@ pub fn install(ctx: &egui::Context, appearance: Appearance) {
     }
     // egui falls back to dark when the desktop does not say.
     ctx.options_mut(|options| options.fallback_theme = egui::Theme::Dark);
+    // fastframe-ui's components in TonePush's look, beside the egui style
+    // built above.
+    fastframe_ui::set_look_keeping_visuals(ctx, look::look());
     choose(ctx, appearance);
 }
 
@@ -382,7 +384,12 @@ pub fn choose(ctx: &egui::Context, appearance: Appearance) {
 /// egui's own widgets. Called at the start of each frame; with the system
 /// appearance this is how a change on the desktop arrives.
 pub fn follow(ctx: &egui::Context) {
-    DARK_NOW.with(|dark| dark.set(ctx.theme() == egui::Theme::Dark));
+    let dark = ctx.theme() == egui::Theme::Dark;
+    DARK_NOW.with(|now| now.set(dark));
+    // fastframe-ui keeps the tokens of the appearance it was last given.
+    if fastframe_ui::theme(ctx).dark != dark {
+        fastframe_ui::set_tokens(ctx, fastframe_ui::look(ctx).tokens(dark));
+    }
 }
 
 // ---------------------------------------------------------------------------

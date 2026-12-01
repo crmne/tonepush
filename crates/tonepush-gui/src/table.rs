@@ -521,7 +521,7 @@ fn column_context_menu(
         return None;
     }
     let mut changed = None;
-    response.context_menu(|ui| {
+    crate::theme::menu(200.0).show_context(response, |ui| {
         if let Some(choice) = column_menu(ui, choices) {
             changed = Some(choice);
         }
@@ -531,8 +531,10 @@ fn column_context_menu(
 
 /// Which columns to show, as a menu of checked rows. Shared with any button
 /// that offers the same choice.
-pub fn column_menu(ui: &mut Ui, choices: &[(usize, String, bool)]) -> Option<(usize, bool)> {
-    theme::menu_width(ui, 200.0);
+pub fn column_menu(
+    ui: &mut fastframe_ui::MenuUi<'_>,
+    choices: &[(usize, String, bool)],
+) -> Option<(usize, bool)> {
     theme::menu_header(ui, "Columns", None);
     let mut changed = None;
     for (key, title, shown) in choices {

@@ -316,8 +316,7 @@ fn choice_row(ui: &mut Ui, label: &str, value: &mut String, options: &[&str]) {
             12.0,
             theme::muted(),
         );
-        egui::Popup::menu(&response).gap(4.0).show(|ui| {
-            theme::menu_width(ui, 180.0);
+        theme::menu(180.0).show(&response, |ui| {
             if theme::menu_item(ui, value.is_empty().then_some(Icon::Check), "Not set", None)
                 .clicked()
             {
@@ -834,11 +833,10 @@ impl App {
         });
         let mut chose_tag: Option<Option<String>> = None;
         let mut chose_order = None;
-        egui::Popup::menu(&button)
-            .align(egui::RectAlign::BOTTOM_END)
-            .gap(4.0)
-            .show(|ui| {
-                theme::menu_width(ui, 220.0);
+        theme::menu(220.0)
+            .max_height(300.0)
+            .placement(fastframe_ui::PopoverPlacement::BottomEnd)
+            .show(&button, |ui| {
                 if cloud {
                     theme::menu_header(ui, "Order", None);
                     for order in crate::cloud::DiscoveryOrder::ALL {
@@ -852,33 +850,31 @@ impl App {
                     theme::menu_separator(ui);
                 }
                 theme::menu_header(ui, "Tags", None);
-                egui::ScrollArea::vertical()
-                    .max_height(300.0)
-                    .show(ui, |ui| {
+                {
+                    if theme::menu_item(
+                        ui,
+                        filter.is_none().then_some(Icon::Check),
+                        "All tones",
+                        None,
+                    )
+                    .clicked()
+                    {
+                        chose_tag = Some(None);
+                    }
+                    for tag in &tags {
+                        let on = filter.as_deref() == Some(tag.as_str());
                         if theme::menu_item(
                             ui,
-                            filter.is_none().then_some(Icon::Check),
-                            "All tones",
+                            on.then_some(Icon::Check),
+                            &format!("# {tag}"),
                             None,
                         )
                         .clicked()
                         {
-                            chose_tag = Some(None);
+                            chose_tag = Some(Some(tag.clone()));
                         }
-                        for tag in &tags {
-                            let on = filter.as_deref() == Some(tag.as_str());
-                            if theme::menu_item(
-                                ui,
-                                on.then_some(Icon::Check),
-                                &format!("# {tag}"),
-                                None,
-                            )
-                            .clicked()
-                            {
-                                chose_tag = Some(Some(tag.clone()));
-                            }
-                        }
-                    });
+                    }
+                }
             });
         if let Some(tag) = chose_tag {
             if cloud {
@@ -912,10 +908,9 @@ impl App {
             .on_hover_text("Choose the table's columns");
         let choices = self.column_choices();
         let mut changed = None;
-        egui::Popup::menu(&button)
-            .align(egui::RectAlign::BOTTOM_END)
-            .gap(4.0)
-            .show(|ui| {
+        theme::menu(200.0)
+            .placement(fastframe_ui::PopoverPlacement::BottomEnd)
+            .show(&button, |ui| {
                 if let Some(choice) = crate::table::column_menu(ui, &choices) {
                     changed = Some(choice);
                 }
@@ -2491,11 +2486,9 @@ impl App {
         let more = theme::IconButton::new(Icon::Ellipsis)
             .show(ui)
             .on_hover_text("More");
-        egui::Popup::menu(&more)
-            .align(egui::RectAlign::BOTTOM_END)
-            .gap(4.0)
-            .show(|ui| {
-                theme::menu_width(ui, 220.0);
+        theme::menu(220.0)
+            .placement(fastframe_ui::PopoverPlacement::BottomEnd)
+            .show(&more, |ui| {
                 theme::menu_header(ui, &setlist.name, Some(&format!("v{}", setlist.revision())));
                 remove = theme::menu_danger(ui, Icon::Remove, "Remove this version").clicked();
             });
