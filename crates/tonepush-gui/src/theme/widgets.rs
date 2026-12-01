@@ -626,7 +626,7 @@ pub fn segmented(
     const HEIGHT: f32 = 30.0;
     const PAD: f32 = 2.0;
     const GAP: f32 = 2.0;
-    let id = ui.id().with(id);
+    let id = ui.scope_id().with(id);
     let font = medium(12.5);
     let laid: Vec<Laid> = segments
         .iter()
@@ -1434,7 +1434,7 @@ pub fn dialog<R>(
     width: f32,
     contents: impl FnOnce(&mut Ui) -> R,
 ) -> (R, bool) {
-    let response = egui::Modal::new(egui::Id::new(id))
+    let response = egui::Modal::new(egui::Id::unique(id))
         .backdrop_color(scrim())
         .frame(
             egui::Frame::new()
@@ -2057,7 +2057,7 @@ pub fn checkbox(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
 /// keyboard. Returns the text edit's response.
 pub fn search_field(ui: &mut Ui, id: &str, query: &mut String, hint: &str, width: f32) -> Response {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::hover());
-    let id = ui.id().with(id);
+    let id = ui.scope_id().with(id);
     let focused = ui.memory(|memory| memory.has_focus(id));
     let well = if is_dark() { bg_deep() } else { panel() };
     if focused {

@@ -352,7 +352,7 @@ pub(crate) fn preset_list(
         });
     // More below: fade the last rows into the sidebar, as the design does.
     let shown = output.inner_rect;
-    let more = output.state.offset.y + shown.height() < output.content_size.y - 1.0;
+    let more = output.state.clamped_offset().y + shown.height() < output.content_size.y - 1.0;
     if more {
         let fade = Rect::from_min_max(Pos2::new(shown.left(), shown.bottom() - 28.0), shown.max);
         theme::paint::gradient_rect(
@@ -403,7 +403,7 @@ pub(crate) fn device_card(ui: &mut Ui, card: &DeviceCard, chosen: bool) -> CardA
         Pos2::new(outer.right() - 10.0, outer.bottom()),
     );
     let chevron_rect = Rect::from_min_max(Pos2::new(rect.right() - 32.0, rect.top()), rect.max);
-    let response = ui.interact(rect, ui.id().with("device-card"), Sense::click());
+    let response = ui.interact(rect, ui.scope_id().with("device-card"), Sense::click());
     let chevron = ui
         .interact(chevron_rect, device_card_chevron(), Sense::click())
         .on_hover_text("The pedal's pages, and letting it go");
@@ -633,7 +633,7 @@ pub(crate) fn presets_header(
             );
             paint_line(ui, aside_galley, left, y);
             if !aside_hint.is_empty() {
-                ui.interact(hit, ui.id().with("presets-aside"), Sense::hover())
+                ui.interact(hit, ui.scope_id().with("presets-aside"), Sense::hover())
                     .on_hover_text(aside_hint);
             }
         }
@@ -720,7 +720,7 @@ pub(crate) fn sidebar_foot(ui: &mut Ui, foot: &Foot, update: Option<&str>) -> Fo
     // The protection state opens the backups it is about, when there is a
     // pedal to have backups of.
     let backups = foot.icon.is_some() && {
-        let response = ui.interact(hit, ui.id().with("foot-text"), Sense::click());
+        let response = ui.interact(hit, ui.scope_id().with("foot-text"), Sense::click());
         if response.hovered() {
             ui.painter()
                 .rect_filled(hit, CornerRadius::same(6), theme::raised());
@@ -880,7 +880,7 @@ pub(crate) fn state_line(ui: &mut Ui, parts: &[State], width: f32) -> bool {
                 Vec2::new(skip.size().x + 8.0, rect.height() + 4.0),
             );
             let response = ui
-                .interact(place, ui.id().with("skip-backup"), Sense::click())
+                .interact(place, ui.scope_id().with("skip-backup"), Sense::click())
                 .on_hover_text(
                     "Use the pedal now. The last backup is kept, and TonePush backs \
                      the pedal up next time it connects.",
@@ -1018,7 +1018,7 @@ pub(crate) fn deck_title(
 
 /// Where the deck's name says it was dragged this frame.
 fn title_dragged() -> egui::Id {
-    egui::Id::new("deck-title-dragged")
+    egui::Id::unique("deck-title-dragged")
 }
 
 /// Whether the deck's name was dragged this frame, once.
@@ -1553,19 +1553,19 @@ pub(crate) fn page_head(
 /// The settings popover's id, for the gear and the update offer that both
 /// open it.
 pub(crate) fn settings_popup() -> egui::Id {
-    egui::Id::new("tonepush-settings")
+    egui::Id::unique("tonepush-settings")
 }
 
 /// The device card's chevron: there is one card, so its id is fixed.
 fn device_card_chevron() -> egui::Id {
-    egui::Id::new("tonepush-device-card-menu")
+    egui::Id::unique("tonepush-device-card-menu")
 }
 
 /// The menu the device card's chevron opens: the pedal's pages. The
 /// screenshots open it.
 #[cfg(test)]
 pub(crate) fn device_card_menu() -> egui::Id {
-    egui::Id::new("tonepush-device-card-menu").with("popup")
+    egui::Id::unique("tonepush-device-card-menu").with("popup")
 }
 
 /// "14:02" when it was today, "4 Oct" before; and whether it was today.

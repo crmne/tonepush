@@ -21,7 +21,7 @@ pub fn rgb((r, g, b): (u8, u8, u8)) -> Color32 {
 pub fn spinner(ui: &mut Ui) -> Response {
     let size = ui.spacing().interact_size.y;
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-    response.widget_info(|| egui::WidgetInfo::new(egui::WidgetType::ProgressIndicator));
+    response.widget_info(|| egui::WidgetInfo::new(egui::Role::ProgressIndicator));
 
     if ui.is_rect_visible(rect) {
         ui.ctx()
@@ -75,7 +75,7 @@ pub enum Sync {
 pub fn drag_ghost(ctx: &egui::Context, at: egui::Pos2, name: &str, colour: Color32) {
     let painter = ctx.layer_painter(egui::LayerId::new(
         egui::Order::Tooltip,
-        egui::Id::new("drag-ghost"),
+        egui::Id::unique("drag-ghost"),
     ));
     let rect = egui::Rect::from_center_size(at, Vec2::new(BLOCK_WIDTH * 0.8, BLOCK_HEIGHT * 0.55));
     painter.rect_filled(rect, CornerRadius::same(5), raised());

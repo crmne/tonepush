@@ -761,7 +761,7 @@ impl App {
         if tier == Tier::S && self.pane.details {
             let width = Self::inspector_width(tier);
             let rect = Rect::from_min_max(Pos2::new(body.right() - width, body.top()), body.max);
-            egui::Area::new(egui::Id::new("tone-inspector-over"))
+            egui::Area::new(egui::Id::unique("tone-inspector-over"))
                 .order(egui::Order::Foreground)
                 .fixed_pos(rect.min)
                 .show(root.ctx(), |ui| {
@@ -2684,7 +2684,7 @@ impl App {
                 let state = states.and_then(|s| s.get(*slot)).copied();
                 let response = ui.interact(
                     rect,
-                    ui.id().with(("bank-slot", *slot)),
+                    ui.scope_id().with(("bank-slot", *slot)),
                     if entry.is_some() {
                         Sense::click_and_drag()
                     } else {

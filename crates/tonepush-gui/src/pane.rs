@@ -187,7 +187,7 @@ fn tag_row(
     let total: f32 =
         sizes.iter().map(|size| size.x).sum::<f32>() + 3.0 * tags.len().saturating_sub(1) as f32;
     let mut x = rect.center().x - total / 2.0;
-    let id = ui.id().with(("tags", salt));
+    let id = ui.scope_id().with(("tags", salt));
     let mut responses = Vec::with_capacity(tags.len());
     for (index, (tag, size)) in tags.iter().zip(sizes).enumerate() {
         let place = Rect::from_min_size(Pos2::new(x, rect.center().y - size.y / 2.0), size);
@@ -272,7 +272,7 @@ fn draft_key(index: usize, paired: bool) -> i64 {
 
 fn assign_popup(block: i64, index: usize, paired: bool) -> egui::Id {
     if paired {
-        egui::Id::new(("assign-cab", block, index))
+        egui::Id::unique(("assign-cab", block, index))
     } else {
         crate::popup_id(block, index)
     }
@@ -602,7 +602,7 @@ fn bypass_cell(
 ) {
     let height = knob + CELL_TEXT - if chips { 0.0 } else { 22.0 };
     let (rect, _) = ui.allocate_exact_size(Vec2::new(cell, height), Sense::hover());
-    let id = ui.id().with(("bypass", view.position));
+    let id = ui.scope_id().with(("bypass", view.position));
     let switch = Rect::from_center_size(
         Pos2::new(rect.center().x, rect.top() + knob / 2.0),
         Vec2::splat(knob),
@@ -707,7 +707,7 @@ fn control_cell(
     let key = draft_key(control.index, paired);
     let height = knob + CELL_TEXT - if chips { 0.0 } else { 22.0 };
     let (rect, _) = ui.allocate_exact_size(Vec2::new(cell, height), Sense::hover());
-    let id = ui.id().with(("control", position, key));
+    let id = ui.scope_id().with(("control", position, key));
     let face = Rect::from_center_size(
         Pos2::new(rect.center().x, rect.top() + knob / 2.0),
         Vec2::splat(knob),
@@ -820,7 +820,7 @@ fn control_cell(
             let field = child.add(
                 egui::TextEdit::singleline(&mut text)
                     .desired_width(width)
-                    .horizontal_align(egui::Align::Center)
+                    .align(egui::Align2([egui::Align::Center, egui::Align::Min]))
                     .margin(egui::Margin::symmetric(4, 1))
                     .font(theme::medium(theme::BODY)),
             );
@@ -1501,7 +1501,7 @@ impl App {
         );
         if let Some(chevron) = chevron {
             let response = ui
-                .interact(name_rect, ui.id().with("block-name"), Sense::click())
+                .interact(name_rect, ui.scope_id().with("block-name"), Sense::click())
                 .on_hover_text("Choose another model for this block");
             theme::paint_icon(
                 ui,
@@ -1792,7 +1792,7 @@ impl App {
         });
         let scroll = output.inner;
         let shown = scroll.inner_rect;
-        let more = scroll.state.offset.x + shown.width() < scroll.content_size.x - 1.0;
+        let more = scroll.state.clamped_offset().x + shown.width() < scroll.content_size.x - 1.0;
         if more {
             let fade = Rect::from_min_max(Pos2::new(shown.right() - 56.0, shown.top()), shown.max);
             theme::paint::gradient_rect_horizontal(
@@ -1859,8 +1859,12 @@ impl App {
             theme::caption(ui, "Type");
             let asked = theme::segmented(ui, "split-type", &segments, chosen, false);
             for (index, rect) in asked.rects.iter().enumerate() {
-                ui.interact(*rect, ui.id().with(("split-hint", index)), Sense::hover())
-                    .on_hover_text(crate::split_type_hint(&family[index].name));
+                ui.interact(
+                    *rect,
+                    ui.scope_id().with(("split-hint", index)),
+                    Sense::hover(),
+                )
+                .on_hover_text(crate::split_type_hint(&family[index].name));
             }
             if let Some(index) = asked.clicked.filter(|index| Some(*index) != chosen) {
                 picked = crate::number_of(catalog, &family[index].id);
@@ -3127,7 +3131,7 @@ impl App {
             let response = ui
                 .interact(
                     cell,
-                    ui.id().with(("snapshot-head", salt, index)),
+                    ui.scope_id().with(("snapshot-head", salt, index)),
                     Sense::click(),
                 )
                 .on_hover_text(if on {

@@ -280,7 +280,7 @@ impl Panel {
                 ] {
                     let hit = Rect::from_center_size(centre, Vec2::splat(2.0 * JACK + 6.0));
                     let response = ui
-                        .interact(hit, ui.id().with(("pro-jack", input)), sense)
+                        .interact(hit, ui.scope_id().with(("pro-jack", input)), sense)
                         .on_hover_text(if input {
                             "The input: its level and the pickup it expects"
                         } else {
@@ -297,7 +297,7 @@ impl Panel {
                 }
                 for (tile, place) in tiles.iter().zip(&laid.tiles) {
                     let response =
-                        ui.interact(*place, ui.id().with(("pro-tile", &tile.group)), sense);
+                        ui.interact(*place, ui.scope_id().with(("pro-tile", &tile.group)), sense);
                     let selected = live && self.selected_group == tile.group;
                     if selected {
                         notch = Some(place.center().x);
@@ -335,7 +335,7 @@ impl Panel {
                 }
             });
         // Wider than the window: the right edge fades, and says so.
-        let scrolled = output.state.offset.x;
+        let scrolled = output.state.clamped_offset().x;
         let shown = output.inner_rect;
         if measured.overflow && scrolled + shown.width() < output.content_size.x - 1.0 {
             let fade = Rect::from_min_max(Pos2::new(shown.right() - 64.0, shown.top()), shown.max);

@@ -879,7 +879,7 @@ impl Panel {
                         let field = child.add(
                             egui::TextEdit::singleline(&mut text)
                                 .desired_width(width)
-                                .horizontal_align(egui::Align::Center)
+                                .align(egui::Align2([egui::Align::Center, egui::Align::Min]))
                                 .margin(egui::Margin::symmetric(4, 1))
                                 .font(theme::medium(theme::BODY)),
                         );
@@ -918,7 +918,7 @@ impl Panel {
                         let response = ui
                             .interact(
                                 reading,
-                                ui.id().with(("pro-reading", path.as_str())),
+                                ui.scope_id().with(("pro-reading", path.as_str())),
                                 Sense::click(),
                             )
                             .on_hover_text("Click to type a value");
@@ -1322,7 +1322,7 @@ fn switch_cell(
     let response = ui
         .interact(
             face,
-            ui.id().with(("pro-switch", switch.path.as_str())),
+            ui.scope_id().with(("pro-switch", switch.path.as_str())),
             Sense::click(),
         )
         .on_hover_text(if switch.on {

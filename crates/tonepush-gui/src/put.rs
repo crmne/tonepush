@@ -508,7 +508,7 @@ impl App {
                 spread: 0,
                 color: Color32::from_black_alpha(110),
             });
-        let id = egui::Id::new("put-question");
+        let id = egui::Id::unique("put-question");
         // Beside the slot's row while it shows; in the middle otherwise.
         let beside = asking.beside.and_then(|slot| self.preset_row_rect(slot));
         let (answer, close) = match beside {

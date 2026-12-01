@@ -1006,7 +1006,7 @@ impl App {
                     };
                     let (action, chevron) = theme::split_button(
                         ui,
-                        egui::Id::new("audition-keep"),
+                        egui::Id::unique("audition-keep"),
                         &label,
                         (!small).then_some("Enter"),
                         !loading,
@@ -1474,7 +1474,7 @@ impl App {
 /// The menu Keep's chevron opens. The screenshots open it.
 #[cfg(test)]
 pub(crate) fn keep_menu() -> egui::Id {
-    egui::Id::new("audition-keep").with("menu").with("popup")
+    egui::Id::unique("audition-keep").with("menu").with("popup")
 }
 
 /// A line of plain and bold words, cut to `width` with an ellipsis.

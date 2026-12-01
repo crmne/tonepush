@@ -188,7 +188,7 @@ fn setting_control(
             }
         }
         Some(NodeKind::Item) if current.is_string() => {
-            let id = ui.id().with(("pro-setting-text", path.as_str()));
+            let id = ui.scope_id().with(("pro-setting-text", path.as_str()));
             let mut text = ui
                 .data(|data| data.get_temp::<String>(id))
                 .unwrap_or_else(|| current.as_str().unwrap_or_default().to_owned());

@@ -361,7 +361,7 @@ pub fn show(ui: &mut Ui, id: &str, grid: &mut Grid) -> Did {
         did: Did::default(),
         // Taken from the table's own name, so it is the same id next frame.
         // See `Delegate::id`.
-        id: ui.id().with(id),
+        id: ui.scope_id().with(id),
         ctrl,
         shift,
     };
@@ -755,7 +755,7 @@ impl egui_table::TableDelegate for Delegate<'_> {
         } else {
             Sense::click()
         };
-        let whole = ui.interact(rect, ui.id().with(("cell", row, col)), sense);
+        let whole = ui.interact(rect, ui.scope_id().with(("cell", row, col)), sense);
         if whole.drag_started() && visible {
             self.did.drag_started = Some(row);
         }

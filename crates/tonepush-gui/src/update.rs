@@ -919,6 +919,7 @@ mod tests {
         Release {
             version: "99.0.0".into(),
             url: "https://github.com/crmne/tonepush/releases/tag/v99.0.0".into(),
+            published_at: None,
         }
     }
 

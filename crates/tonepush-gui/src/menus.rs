@@ -71,7 +71,7 @@ enum Act {
 }
 
 fn menu_id() -> egui::Id {
-    egui::Id::new("tonepush-row-menu")
+    egui::Id::unique("tonepush-row-menu")
 }
 
 /// Why a tone cannot play, in the few words a menu row has room for at its

@@ -756,7 +756,7 @@ impl Panel {
                     let hit = Rect::from_center_size(centre, Vec2::splat(2.0 * JACK + 6.0));
                     let sense = if live { Sense::click() } else { Sense::hover() };
                     let response = ui
-                        .interact(hit, ui.id().with(("pro-route-jack", input)), sense)
+                        .interact(hit, ui.scope_id().with(("pro-route-jack", input)), sense)
                         .on_hover_text(if input {
                             "The input: its level and the pickup it expects"
                         } else {
@@ -792,7 +792,7 @@ impl Panel {
                         };
                         let response = ui.interact(
                             spot.rect.expand2(Vec2::new(3.0, 0.0)),
-                            ui.id().with(("pro-route-slot", position)),
+                            ui.scope_id().with(("pro-route-slot", position)),
                             sense,
                         );
                         let hovered =
@@ -818,8 +818,11 @@ impl Panel {
                     } else {
                         Sense::click()
                     };
-                    let response =
-                        ui.interact(spot.rect, ui.id().with(("pro-route-tile", position)), sense);
+                    let response = ui.interact(
+                        spot.rect,
+                        ui.scope_id().with(("pro-route-tile", position)),
+                        sense,
+                    );
                     let replacing = live
                         && self
                             .picking
@@ -884,7 +887,7 @@ impl Panel {
                         }
                         let response = ui.interact(
                             toggle.zone,
-                            ui.id().with(("pro-route-link", toggle.position)),
+                            ui.scope_id().with(("pro-route-link", toggle.position)),
                             Sense::click(),
                         );
                         if !response.hovered() {
@@ -914,7 +917,7 @@ impl Panel {
             });
 
         // Wider than the window: the right edge fades, and says so.
-        let scrolled = output.state.offset.x;
+        let scrolled = output.state.clamped_offset().x;
         let shown = output.inner_rect;
         if measured.overflow && scrolled + shown.width() < output.content_size.x - 1.0 {
             let fade = Rect::from_min_max(Pos2::new(shown.right() - 64.0, shown.top()), shown.max);

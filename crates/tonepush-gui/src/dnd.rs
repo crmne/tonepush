@@ -668,7 +668,7 @@ impl App {
             {
                 let painter = ctx.layer_painter(egui::LayerId::new(
                     egui::Order::Foreground,
-                    egui::Id::new("presets-drop"),
+                    egui::Id::unique("presets-drop"),
                 ));
                 let over = matches!(self.drops.hover, Some(Target::Presets | Target::Slot(_)));
                 let inner = rect.shrink(6.0);
@@ -749,7 +749,7 @@ impl App {
             return;
         }
         let over = self.drops.hover == Some(Target::Board);
-        egui::Area::new(egui::Id::new("board-drop"))
+        egui::Area::new(egui::Id::unique("board-drop"))
             .order(egui::Order::Foreground)
             .fixed_pos(rect.min)
             .interactable(false)
@@ -844,7 +844,7 @@ impl App {
         outcome: Option<&Outcome>,
     ) {
         let (marker, name, chain, count) = self.drag_label(dragged);
-        egui::Area::new(egui::Id::new("drop-ghost"))
+        egui::Area::new(egui::Id::unique("drop-ghost"))
             .order(egui::Order::Tooltip)
             .fixed_pos(pointer + Vec2::new(14.0, 16.0))
             .interactable(false)

@@ -6385,7 +6385,11 @@ impl App {
             let at = egui::pos2(x_of(band.freq), y_of(band.gain_db));
             let hit = egui::Rect::from_center_size(at, egui::Vec2::splat(18.0));
             let response = ui
-                .interact(hit, ui.id().with(("eq-band", freq_id)), egui::Sense::drag())
+                .interact(
+                    hit,
+                    ui.scope_id().with(("eq-band", freq_id)),
+                    egui::Sense::drag(),
+                )
                 .on_hover_text(format!(
                     "{name} - {:.0} Hz, {:+.1} dB, Q {:.2}\ndrag to move, scroll to narrow",
                     band.freq, band.gain_db, band.q
@@ -6455,7 +6459,7 @@ impl App {
             let hit = egui::Rect::from_center_size(at, egui::Vec2::new(14.0, 22.0));
             let off = (value - parked).abs() < 0.5;
             let response = ui
-                .interact(hit, ui.id().with(("eq-cut", id)), egui::Sense::drag())
+                .interact(hit, ui.scope_id().with(("eq-cut", id)), egui::Sense::drag())
                 .on_hover_text(if off {
                     format!("{name} - off\ndrag into the band to use it")
                 } else {
@@ -7569,11 +7573,11 @@ fn travel_fraction(range: &std::ops::RangeInclusive<f32>, value: f32) -> Option<
 }
 
 fn bypass_popup_id(block: i64) -> egui::Id {
-    egui::Id::new(("bypass-assign", block))
+    egui::Id::unique(("bypass-assign", block))
 }
 
 fn popup_id(block: i64, param: usize) -> egui::Id {
-    egui::Id::new(("assign", block, param))
+    egui::Id::unique(("assign", block, param))
 }
 
 /// Make a preset name safe to use as a filename.
@@ -9370,7 +9374,7 @@ mod tests {
             modifiers: egui::Modifiers::NONE,
         });
         ctx.begin_pass(input);
-        ctx.memory_mut(|memory| memory.request_focus(egui::Id::new("a text field")));
+        ctx.memory_mut(|memory| memory.request_focus(egui::Id::unique("a text field")));
         app.shortcuts(&ctx);
         let mut output = ctx.end_pass();
         output.textures_delta.clear();

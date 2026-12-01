@@ -1133,7 +1133,7 @@ impl App {
                 self.block_drag(ui, g);
             });
         // Wider than the window: the right edge fades, and says so.
-        let scrolled = output.state.offset.x;
+        let scrolled = output.state.clamped_offset().x;
         let shown = output.inner_rect;
         if overflow && scrolled + shown.width() < output.content_size.x - 1.0 {
             let fade = Rect::from_min_max(Pos2::new(shown.right() - 64.0, shown.top()), shown.max);
@@ -1255,7 +1255,7 @@ impl App {
             let response = ui
                 .interact(
                     *rect,
-                    ui.id().with(("gap", *before, rect.top() as i32)),
+                    ui.scope_id().with(("gap", *before, rect.top() as i32)),
                     Sense::click(),
                 )
                 .on_hover_text("Add a block here");
@@ -1289,7 +1289,7 @@ impl App {
                 "The branches rejoin here: drag to move it, click for their levels"
             };
             let response = ui
-                .interact(hit, ui.id().with(("junction", *slot)), sense)
+                .interact(hit, ui.scope_id().with(("junction", *slot)), sense)
                 .on_hover_cursor(egui::CursorIcon::Grab)
                 .on_hover_text(format!("{label}\n{what}"));
             let selected = index == self.selected || held;
@@ -1339,7 +1339,7 @@ impl App {
             let block = self.chain[index].clone();
             let hit = Rect::from_center_size(*centre, Vec2::splat(2.0 * JACK + 6.0));
             let response = ui
-                .interact(hit, ui.id().with(("endpoint", *slot)), Sense::click())
+                .interact(hit, ui.scope_id().with(("endpoint", *slot)), Sense::click())
                 .on_hover_text(if *input {
                     "The input: where the signal comes from"
                 } else {
@@ -1378,7 +1378,7 @@ impl App {
             } else {
                 Sense::hover()
             };
-            let response = ui.interact(*rect, ui.id().with(("tile", *slot)), sense);
+            let response = ui.interact(*rect, ui.scope_id().with(("tile", *slot)), sense);
             let selected = index == self.selected && !self.display_only;
             if selected {
                 notch = Some(rect.center().x);
@@ -1514,7 +1514,7 @@ impl App {
             Pos2::new(last, top + ghost_height(g)),
         );
         let response = ui
-            .interact(rect, ui.id().with("ghost-branch"), Sense::click())
+            .interact(rect, ui.scope_id().with("ghost-branch"), Sense::click())
             .on_hover_text("Add a block on a parallel branch, or drag one down here");
         self.ghost_target = Some((at, rect));
         let hot = response.hovered() || self.dragging.is_some();
