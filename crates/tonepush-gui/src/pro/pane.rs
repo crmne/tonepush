@@ -1438,13 +1438,14 @@ fn model_cell(ui: &mut Ui, model: &ModelCell, height: f32) -> Option<Asked> {
             library_noun(model.library).to_lowercase()
         ));
     let mut asked = None;
-    theme::menu(280.0).max_height(360.0).show(&button, |ui| {
+    theme::menu(280.0).show(&button, |ui| {
         theme::menu_header(
             ui,
             &format!("{}s on the pedal", library_noun(model.library)),
             Some(&model.choices.len().to_string()),
         );
-        {
+        // The models scroll under the heading, which stays put.
+        ui.scroll_area(360.0, |ui| {
             for (slot, name) in &model.choices {
                 let value = Value::String(name.clone());
                 let chosen = value == model.current;
@@ -1460,7 +1461,7 @@ fn model_cell(ui: &mut Ui, model: &ModelCell, height: f32) -> Option<Asked> {
                     });
                 }
             }
-        }
+        });
     });
     asked
 }

@@ -1184,10 +1184,7 @@ pub fn menu(width: f32) -> fastframe_ui::Menu {
 /// A menu's header: what it acts on, and a quieter aside. fastframe-ui's
 /// menus have one muted heading row, so both go in it.
 pub fn menu_header(ui: &mut MenuUi<'_>, title: &str, aside: Option<&str>) {
-    match aside {
-        Some(aside) => ui.label(format!("{title} · {aside}")),
-        None => ui.label(title),
-    }
+    ui.header(title, aside);
     ui.separator();
 }
 
@@ -1203,6 +1200,18 @@ fn menu_row<'a>(icon: Option<Icon>, text_: &str, hint: Option<&str>) -> fastfram
 }
 
 /// One row: an icon, the label, and a right-aligned hint.
+/// A row whose hint is its keys, drawn on a keycap. fastframe-ui draws a
+/// row's shortcut on one keycap, so several keys share it: "Ctrl+Enter".
+fn keyed_row<'a>(icon: Option<Icon>, text_: &str, keys: &[&str]) -> fastframe_ui::MenuItem<'a> {
+    let keys = keys.join("+");
+    let item = menu_row(icon, text_, (!keys.is_empty()).then_some(keys.as_str()));
+    if keys.is_empty() {
+        item
+    } else {
+        item.keycap()
+    }
+}
+
 pub fn menu_item(
     ui: &mut MenuUi<'_>,
     icon: Option<Icon>,
@@ -1219,9 +1228,7 @@ pub fn menu_danger(ui: &mut MenuUi<'_>, icon: Icon, text_: &str) -> Response {
 
 /// The destructive row with its shortcut at its right.
 pub fn menu_danger_keyed(ui: &mut MenuUi<'_>, icon: Icon, text_: &str, keys: &[&str]) -> Response {
-    let keys = keys.join("+");
-    let hint = (!keys.is_empty()).then_some(keys.as_str());
-    ui.add(menu_row(Some(icon), text_, hint).destructive())
+    ui.add(keyed_row(Some(icon), text_, keys).destructive())
 }
 
 /// A row that cannot be chosen right now, still saying what it would do.
@@ -1234,8 +1241,7 @@ pub fn menu_disabled(
     ui.add(menu_row(icon, text_, hint).disabled(true))
 }
 
-/// A menu row with its shortcut at its right: "Ctrl+Enter". fastframe-ui
-/// writes a shortcut as text, not as keycaps.
+/// A menu row with its shortcut at its right, on a keycap: "Ctrl+Enter".
 pub fn menu_keyed(
     ui: &mut MenuUi<'_>,
     icon: Option<Icon>,
@@ -1243,9 +1249,7 @@ pub fn menu_keyed(
     keys: &[&str],
     enabled: bool,
 ) -> Response {
-    let keys = keys.join("+");
-    let hint = (!keys.is_empty()).then_some(keys.as_str());
-    ui.add(menu_row(icon, text_, hint).disabled(!enabled))
+    ui.add(keyed_row(icon, text_, keys).disabled(!enabled))
 }
 
 /// A row that opens a submenu at its side: an icon, the label and a

@@ -834,7 +834,6 @@ impl App {
         let mut chose_tag: Option<Option<String>> = None;
         let mut chose_order = None;
         theme::menu(220.0)
-            .max_height(300.0)
             .placement(fastframe_ui::PopoverPlacement::BottomEnd)
             .show(&button, |ui| {
                 if cloud {
@@ -850,7 +849,8 @@ impl App {
                     theme::menu_separator(ui);
                 }
                 theme::menu_header(ui, "Tags", None);
-                {
+                // The tags scroll under their heading; the order stays put.
+                ui.scroll_area(300.0, |ui| {
                     if theme::menu_item(
                         ui,
                         filter.is_none().then_some(Icon::Check),
@@ -874,7 +874,7 @@ impl App {
                             chose_tag = Some(Some(tag.clone()));
                         }
                     }
-                }
+                });
             });
         if let Some(tag) = chose_tag {
             if cloud {
