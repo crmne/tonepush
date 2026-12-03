@@ -52,18 +52,18 @@ hx-catalog = { path = "crates/hx-catalog" }
 # saved with the window size (emilk/egui#8656). Every egui crate comes from the
 # same revision so they share one emath and epaint. Drop this once egui
 # releases these.
-ecolor = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-eframe = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-egui = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-egui-wgpu = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-egui-winit = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-egui_extras = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-egui_glow = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
+ecolor = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+eframe = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+egui = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+egui-wgpu = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+egui-winit = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+egui_extras = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+egui_glow = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
 # Test only: renders the editor offscreen for the design screenshots.
-egui_kittest = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-emath = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-epaint = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
+egui_kittest = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+emath = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+epaint = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
 # crmne/winit apps-0.30, shared with the same apps: winit 0.30.13 plus Wayland
 # `Occluded` for the xdg-shell suspended state with commits on the app's behalf
 # while it isn't presenting (rust-windowing/winit#4709, #4710), which eframe
@@ -75,4 +75,4 @@ epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "3a44b0b80
 # On macOS a dropped window is ordered out and flushed before it closes, so it
 # does not linger on Touch Bar Macs (rust-windowing/winit#4728).
 # Drop the fork when a winit release includes these changes.
-winit = { git = "https://github.com/crmne/winit", rev = "e85070917e34c420b6273785820a9e29ca10dae1" }
+winit = { git = "https://github.com/crmne/winit", rev = "08284b59d11332218590720d3fef4242b2716ae2" }

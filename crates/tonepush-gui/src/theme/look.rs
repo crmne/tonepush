@@ -40,6 +40,7 @@ pub fn look() -> Look {
             shape.keycap = KeycapStyle {
                 outline: true,
                 weight: Some(Weight::SemiBold),
+                ..KeycapStyle::default()
             };
         })
 }
