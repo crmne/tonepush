@@ -31,6 +31,8 @@ use std::sync::Arc;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 
+mod probe;
+
 use crate::{session, shell, theme, App, Connection};
 
 /// The sizes the design was drawn at: the smallest supported window, the
