@@ -28,6 +28,7 @@
 use std::sync::mpsc;
 use std::sync::Arc;
 
+use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 
 use crate::{session, shell, theme, App, Connection};
@@ -325,6 +326,11 @@ impl Scene {
             Scene::HxPublishAccount => "hx-publish-account",
             Scene::HxPublishSetlist => "hx-publish-setlist",
         }
+    }
+
+    /// Whether the scene shows Keep's menu open.
+    fn opens_keep(self) -> bool {
+        matches!(self, Scene::HxAuditionKeep | Scene::ProReadOnlyKeep)
     }
 
     /// What is dragged in a drag scene, held as the payload every frame.
@@ -1325,9 +1331,6 @@ impl Demo {
         if let Some(dragged) = self.scene.dragged(app) {
             egui::DragAndDrop::set_payload(ui.ctx(), dragged);
         }
-        if matches!(self.scene, Scene::HxAuditionKeep | Scene::ProReadOnlyKeep) {
-            egui::Popup::open_id(ui.ctx(), crate::audition::keep_menu());
-        }
         self.frames += 1;
         if let Some(what) = self.scene.row_menu(app) {
             if self.frames > 3 && app.row_menu.is_none() {
@@ -1457,6 +1460,16 @@ fn screenshots() {
                 // Fonts and styles installed on the first frame apply from
                 // the next; a few more let images load and layouts settle.
                 harness.run_steps(2);
+                if scene.opens_keep() {
+                    // As a player opens it: fastframe-ui keeps the menu
+                    // under an id of its own.
+                    harness.get_by_label(crate::audition::KEEP_CHOICES).click();
+                    harness.run_steps(2);
+                    // The menu stays open; the pointer that opened it is
+                    // not drawn.
+                    harness.event(egui::Event::PointerGone);
+                    harness.run_steps(2);
+                }
                 if let Some(pointer) = scene.pointer() {
                     harness.hover_at(pointer);
                 }

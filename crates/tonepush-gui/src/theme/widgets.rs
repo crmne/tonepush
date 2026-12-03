@@ -231,11 +231,16 @@ impl<'a> Button<'a> {
 }
 
 /// A primary button split in two: the action, with its key, and a chevron
-/// that opens its other choices, which `menu` draws. Answers the action's
-/// response and what the menu answered while open.
+/// that opens its other choices, which `menu` draws. `choices` is what
+/// assistive technology calls the chevron. Answers the action's response
+/// and what the menu answered while open.
+///
+/// fastframe-ui gives the menu an id of its own, so a `menu` id is not the
+/// one to open: the chevron, found by `choices`, opens it.
 pub fn split_button<R>(
     ui: &mut Ui,
     label: &str,
+    choices: &str,
     hint: Option<&str>,
     enabled: bool,
     menu: fastframe_ui::Menu,
@@ -265,6 +270,7 @@ pub fn split_button<R>(
         |ui| {
             let shown = fastframe_ui::DropdownButton::split(fastframe_ui::Button::primary(text))
                 .menu(menu)
+                .menu_label(choices)
                 .disabled(!enabled)
                 .show(ui, content);
             (shown.response, shown.inner)
@@ -1593,7 +1599,7 @@ pub fn paint_footswitch(
 
 #[cfg(test)]
 mod tests {
-    use super::{knob_drag_delta, slider};
+    use super::{knob_drag_delta, slider, split_button};
     use egui_kittest::kittest::Queryable;
 
     #[test]
@@ -1610,6 +1616,35 @@ mod tests {
         // widget, and the slider is found by its name.
         harness.run();
         harness.get_by_label("Tempo");
+    }
+
+    #[test]
+    fn a_split_buttons_chevron_is_named_and_opens_its_menu() {
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(400.0, 300.0))
+            .build_ui(|ui| {
+                // Its fonts and look apply from the pass after.
+                if ui.ctx().cumulative_pass_nr() == 0 {
+                    crate::theme::install(ui.ctx(), crate::theme::Appearance::Dark);
+                    return;
+                }
+                split_button(
+                    ui,
+                    "Keep",
+                    "Other ways to keep",
+                    Some("Enter"),
+                    true,
+                    crate::theme::menu(200.0),
+                    |ui| {
+                        crate::theme::menu_item(ui, None, "In another slot", None);
+                    },
+                );
+            });
+        harness.run_steps(2);
+        assert!(harness.query_by_label("In another slot").is_none());
+        harness.get_by_label("Other ways to keep").click();
+        harness.run_steps(2);
+        harness.get_by_label("In another slot");
     }
 
     #[test]

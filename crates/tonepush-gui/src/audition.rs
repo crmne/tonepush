@@ -1007,11 +1007,10 @@ impl App {
                     let (action, _) = theme::split_button(
                         ui,
                         &label,
+                        KEEP_CHOICES,
                         (!small).then_some("Enter"),
                         !loading,
-                        theme::menu(300.0)
-                            .id(keep_menu())
-                            .placement(fastframe_ui::PopoverPlacement::BottomEnd),
+                        theme::menu(300.0).placement(fastframe_ui::PopoverPlacement::BottomEnd),
                         |ui| {
                             let read_only = self
                                 .pro_active()
@@ -1469,10 +1468,9 @@ impl App {
     }
 }
 
-/// The menu Keep's chevron opens. The screenshots open it.
-pub(crate) fn keep_menu() -> egui::Id {
-    egui::Id::unique("audition-keep").with("menu").with("popup")
-}
+/// What assistive technology calls Keep's chevron. The screenshots click
+/// it to open Keep's menu.
+pub(crate) const KEEP_CHOICES: &str = "Other ways to keep";
 
 /// A line of plain and bold words, cut to `width` with an ellipsis.
 fn paint_words(ui: &mut Ui, parts: &[(String, bool)], width: f32) {
