@@ -1,0 +1,6 @@
+{
+  "name": "TonePush",
+  "build": {
+    "dockerfile": "Dockerfile"
+  }
+}
