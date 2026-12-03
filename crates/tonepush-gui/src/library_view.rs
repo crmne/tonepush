@@ -1492,6 +1492,7 @@ impl App {
                 }
             };
             self.lib_draft = saved.clone();
+            self.lib_generation += 1;
             self.lib_entries[i].meta = saved;
             self.lib_entries[i].added_at = self.lib_entries[i].meta.added_at.clone();
             self.lib_entries[i].modified_at = self.lib_entries[i].meta.modified_at.clone();

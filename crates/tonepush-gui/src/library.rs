@@ -1837,6 +1837,27 @@ pub(crate) mod tests {
         }
     }
 
+    /// A tone's kind comes from where the store keeps it, as the disk would
+    /// say, and stops answering once its file is gone.
+    #[test]
+    fn a_kind_is_the_extension_the_store_kept_it_under() {
+        let _scratch = Scratch::new("kind-from-places");
+        let (hx, _) = keep("Glass Clean", "hxpreset", b"glass").unwrap();
+        let (pro, _) = keep("Velvet Drive", "vxpreset", b"velvet").unwrap();
+        for hash in [&hx, &pro] {
+            let on_disk =
+                object_path(hash).and_then(|path| Some(path.extension()?.to_str()?.to_owned()));
+            assert_eq!(kind(hash), on_disk);
+        }
+        assert_eq!(kind(&hx).as_deref(), Some("hxpreset"));
+        assert_eq!(kind(&pro).as_deref(), Some("vxpreset"));
+        assert_eq!(kind("not-in-the-store"), None);
+        std::fs::remove_file(object_path(&hx).unwrap()).unwrap();
+        assert!(!holds(&hx), "the disk is asked whether it is held");
+        assert_eq!(kind(&hx), None, "the store notices it has gone");
+        assert_eq!(kind(&pro).as_deref(), Some("vxpreset"));
+    }
+
     fn objects() -> usize {
         std::fs::read_dir(objects_dir().unwrap())
             .map(|r| r.flatten().count())

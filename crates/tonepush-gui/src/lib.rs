@@ -125,6 +125,31 @@ struct SetlistTone {
     firmware: String,
 }
 
+/// What every row of the library table is drawn against, worked out once
+/// a frame.
+struct LibRowFacts {
+    tier: theme::Tier,
+    holdings: PedalHoldings,
+    online: bool,
+    pedal: Option<devices::Pedal>,
+    /// The tone playing on the pedal, and whether it is still on its way.
+    heard: Option<(String, bool)>,
+}
+
+/// What the library table's order was worked out from.
+#[derive(PartialEq)]
+struct LibOrderKey {
+    generation: u64,
+    /// Where the entries are and how many: replacing them is a change even
+    /// where nothing counted it.
+    entries: (usize, usize),
+    /// The tones shown, before sorting: what the search, tag and scope let
+    /// through.
+    rows: Vec<usize>,
+    sort: (Option<LibColumn>, bool),
+    state: u64,
+}
+
 /// The hashes and names of what the HX pedal holds, gathered once for a
 /// table of tones rather than searched again for every row.
 struct PedalHoldings {
@@ -705,6 +730,11 @@ pub struct App {
     activity_drawn: bool,
     /// Wakes the UI when a thread the app started has an answer for it.
     waker: egui::Context,
+    /// Counts changes to the library's entries, so what was worked out from
+    /// them knows when to be worked out again.
+    lib_generation: u64,
+    /// The library table's order, and what it was worked out from.
+    lib_order_cache: Option<(LibOrderKey, Vec<usize>)>,
 }
 
 /// The global settings the EQ panel drives, by the object id the device holds
@@ -1595,6 +1625,8 @@ impl App {
             tone_facts: std::collections::HashMap::new(),
             activity_drawn: false,
             waker: ctx.clone(),
+            lib_generation: 0,
+            lib_order_cache: None,
         };
         // The library is on screen from the first frame, so it is read before
         // the first frame rather than when something happens to refresh it.
@@ -2470,6 +2502,33 @@ impl App {
     /// looked up at all, and answers `Unknown` rather than `Absent`: we do not
     /// know that it is missing, only that we cannot ask.
     fn cloud_sync(&mut self, hash: &str) -> theme::Sync {
+        self.settle_cloud_check();
+        if !self.portable_hashes.contains_key(hash) {
+            if let Some(found) = library::portable_hash(hash) {
+                self.portable_hashes.insert(hash.to_owned(), found);
+            }
+        }
+        self.cloud_state(hash)
+    }
+
+    /// [`App::cloud_sync`] once the site's answer is settled and the tone's
+    /// portable hash is known.
+    fn cloud_state(&self, hash: &str) -> theme::Sync {
+        match self
+            .portable_hashes
+            .get(hash)
+            .filter(|portable| !portable.is_empty())
+        {
+            // No answer is different from a successful answer containing no
+            // hashes. The latter is precisely when every row needs an
+            // actionable outline cloud so the first tone can be published.
+            Some(portable) => cloud_presence(self.cloud_files.as_ref(), portable),
+            None => theme::Sync::Unknown,
+        }
+    }
+
+    /// Take the site's answer about what it holds, if it has arrived.
+    fn settle_cloud_check(&mut self) {
         if let Some(rx) = &self.cloud_check {
             match rx.try_recv() {
                 Ok(files) => {
@@ -2484,17 +2543,6 @@ impl App {
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
         }
-        let Some(portable) = self.portable_hashes.get(hash).cloned().or_else(|| {
-            let found = library::portable_hash(hash)?;
-            self.portable_hashes.insert(hash.to_owned(), found.clone());
-            Some(found)
-        }) else {
-            return theme::Sync::Unknown;
-        };
-        // No answer is different from a successful answer containing no
-        // hashes. The latter is precisely when every row needs an actionable
-        // outline cloud so the first tone can be published.
-        cloud_presence(self.cloud_files.as_ref(), &portable)
     }
 
     fn start_cloud_check(&mut self) {
@@ -3668,6 +3716,7 @@ impl App {
             });
         }
         self.lib_entries = entries;
+        self.lib_generation += 1;
         self.library_lookup = LibraryLookup {
             indexed,
             setlist_tones,
@@ -5001,6 +5050,91 @@ impl App {
 
     /// The middle table: one row per tone, filtered by the chosen tag. Click to
     /// select for the inspector; double-click to open its preview.
+    /// One library row's cells in `columns`, from what the table worked out
+    /// once for all of them.
+    fn library_cells(
+        &self,
+        facts: &LibRowFacts,
+        i: usize,
+        columns: &[LibColumn],
+    ) -> Vec<table::Cell> {
+        let entry = &self.lib_entries[i];
+        let hash = entry.hash.as_str();
+        let compatible = self.tone_kind_compatible(hash);
+        let state = self.tone_sync_in(&facts.holdings, compatible, hash, &entry.name);
+        let cloud = if self
+            .publishing
+            .as_ref()
+            .is_some_and(|publishing| publishing.hash == hash)
+        {
+            theme::Sync::Working
+        } else {
+            self.cloud_state(hash)
+        };
+        let fit = Self::fit_for(facts.pedal.as_ref(), entry, facts.tier == theme::Tier::S);
+        let can_send = facts.online && compatible && fit.plays;
+        let heard = facts
+            .heard
+            .as_ref()
+            .filter(|(heard, _)| heard == hash)
+            .map(|(_, loading)| *loading);
+        columns
+            .iter()
+            .map(|c| match (c, heard) {
+                // Playing: a speaker where the pedal mark was, or a
+                // spinner while it is on its way.
+                (LibColumn::Sync, Some(loading)) => {
+                    let mut cell = c.cell(entry, state, cloud, can_send, &fit);
+                    if let table::Cell::Places(places) = &mut cell {
+                        if let Some(pedal) = places.first_mut() {
+                            *pedal = if loading {
+                                (
+                                    theme::Icon::LoaderCircle,
+                                    theme::Sync::Working,
+                                    "On its way to the pedal".to_owned(),
+                                    false,
+                                )
+                            } else {
+                                (
+                                    theme::Icon::Volume,
+                                    theme::Sync::Live,
+                                    "Playing on the pedal. Put in a slot…".to_owned(),
+                                    can_send,
+                                )
+                            };
+                        }
+                    }
+                    cell
+                }
+                _ => c.cell(entry, state, cloud, can_send, &fit),
+            })
+            .collect()
+    }
+
+    /// Everything besides the library itself that a row's cells, and so its
+    /// sort, depend on: what the pedal holds and is, what the site holds,
+    /// and what is playing. When it is the same, the order still holds.
+    fn library_state_fingerprint(&self, facts: &LibRowFacts) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut held: Vec<&String> = facts.holdings.hashes.iter().collect();
+        held.sort();
+        held.hash(&mut hasher);
+        self.presets.hash(&mut hasher);
+        self.mirror.is_empty().hash(&mut hasher);
+        self.pro_active().hash(&mut hasher);
+        facts.online.hash(&mut hasher);
+        format!("{:?}", facts.pedal).hash(&mut hasher);
+        facts.heard.hash(&mut hasher);
+        (facts.tier == theme::Tier::S).hash(&mut hasher);
+        self.publishing
+            .as_ref()
+            .map(|publishing| &publishing.hash)
+            .hash(&mut hasher);
+        self.cloud_files.hash(&mut hasher);
+        hasher.finish()
+    }
+
     fn library_table(&mut self, ui: &mut egui::Ui) {
         let tier = theme::Tier::now(ui.ctx());
         let filter = self.lib_tag_filter.clone();
@@ -5059,68 +5193,61 @@ impl App {
             ..Default::default()
         };
         // Asked once for the table, not once a row.
-        let holdings = self.pedal_holdings();
-        let online = self.pedal_online();
-        let pedal = self.pedal();
+        self.settle_cloud_check();
         for &i in &rows {
-            // Both answers are worked out before the row is borrowed: asking
-            // the site caches what it learns, so it needs the app mutably, and
-            // a borrowed entry would still be held.
-            let (hash, name) = {
-                let entry = &self.lib_entries[i];
-                (entry.hash.clone(), entry.name.clone())
-            };
-            let compatible = self.tone_kind_compatible(&hash);
-            let state = self.tone_sync_in(&holdings, compatible, &hash, &name);
-            let can_send = online && compatible;
-            let cloud = if self
-                .publishing
-                .as_ref()
-                .is_some_and(|publishing| publishing.hash == hash)
-            {
-                theme::Sync::Working
-            } else {
-                self.cloud_sync(&hash)
-            };
-            let fit = Self::fit_for(pedal.as_ref(), &self.lib_entries[i], tier == theme::Tier::S);
-            let can_send = can_send && fit.plays;
-            let heard = (self.heard_hash() == Some(hash.as_str())).then(|| self.heard_loading());
-            let entry = &self.lib_entries[i];
-            grid.rows.push(
-                shown
-                    .iter()
-                    .map(|c| match (c, heard) {
-                        // Playing: a speaker where the pedal mark was, or a
-                        // spinner while it is on its way.
-                        (LibColumn::Sync, Some(loading)) => {
-                            let mut cell = c.cell(entry, state, cloud, can_send, &fit);
-                            if let table::Cell::Places(places) = &mut cell {
-                                if let Some(pedal) = places.first_mut() {
-                                    *pedal = if loading {
-                                        (
-                                            theme::Icon::LoaderCircle,
-                                            theme::Sync::Working,
-                                            "On its way to the pedal".to_owned(),
-                                            false,
-                                        )
-                                    } else {
-                                        (
-                                            theme::Icon::Volume,
-                                            theme::Sync::Live,
-                                            "Playing on the pedal. Put in a slot…".to_owned(),
-                                            can_send,
-                                        )
-                                    };
-                                }
-                            }
-                            cell
-                        }
-                        _ => c.cell(entry, state, cloud, can_send, &fit),
-                    })
-                    .collect(),
-            );
-            grid.chosen.push(self.lib_chosen.contains(&entry.hash));
+            let hash = &self.lib_entries[i].hash;
+            if !self.portable_hashes.contains_key(hash) {
+                let portable = library::portable_hash(hash).unwrap_or_default();
+                self.portable_hashes.insert(hash.clone(), portable);
+            }
         }
+        let facts = LibRowFacts {
+            tier,
+            holdings: self.pedal_holdings(),
+            online: self.pedal_online(),
+            pedal: self.pedal(),
+            heard: self
+                .heard_hash()
+                .map(|hash| (hash.to_owned(), self.heard_loading())),
+        };
+        // Sorted on the very cells the table shows, so the order can never
+        // disagree with what is on screen; and only when what it sorts on
+        // may have changed, since that means a cell for every tone.
+        let sorting = grid.sort.0;
+        let key = LibOrderKey {
+            generation: self.lib_generation,
+            entries: (self.lib_entries.as_ptr() as usize, self.lib_entries.len()),
+            rows: rows.clone(),
+            sort: (shown.get(sorting).copied(), grid.sort.1),
+            state: self.library_state_fingerprint(&facts),
+        };
+        let order = match &self.lib_order_cache {
+            Some((cached, order)) if *cached == key => order.clone(),
+            _ => {
+                let column = shown
+                    .get(sorting)
+                    .map(std::slice::from_ref)
+                    .unwrap_or_default();
+                let cells: Vec<table::Cell> = rows
+                    .iter()
+                    .map(|&i| {
+                        self.library_cells(&facts, i, column)
+                            .pop()
+                            .unwrap_or(table::Cell::Text(String::new()))
+                    })
+                    .collect();
+                let order = table::sort_order(&cells, grid.sort.1);
+                self.lib_order_cache = Some((key, order.clone()));
+                order
+            }
+        };
+        let rows: Vec<usize> = order.iter().map(|&row| rows[row]).collect();
+        // Left empty: a row's cells are made when the table draws it.
+        grid.rows = rows.iter().map(|_| Vec::new()).collect();
+        grid.chosen = rows
+            .iter()
+            .map(|&i| self.lib_chosen.contains(&self.lib_entries[i].hash))
+            .collect();
 
         // With nothing chosen, the loaded preset's tone reads as chosen: it
         // is what the details show.
@@ -5129,12 +5256,11 @@ impl App {
             .or_else(|| self.loaded_tone())
             .and_then(|selected| rows.iter().position(|&row| row == selected));
         // The tone playing on the pedal, or on its way there.
-        let loading = self.heard_loading();
-        let heard = self.heard_hash().map(str::to_owned);
-        grid.playing = rows
-            .iter()
-            .position(|&row| heard.as_deref() == Some(self.lib_entries[row].hash.as_str()))
-            .map(|row| (row, loading));
+        grid.playing = facts.heard.as_ref().and_then(|(heard, loading)| {
+            rows.iter()
+                .position(|&row| self.lib_entries[row].hash == *heard)
+                .map(|row| (row, *loading))
+        });
 
         if let Some((hash, column, draft)) = self.lib_editing.clone() {
             let cell = rows
@@ -5144,10 +5270,6 @@ impl App {
             grid.editing = cell;
             grid.draft = draft;
         }
-        // Sorted on the very strings the table shows, so the order can never
-        // disagree with what is on screen.
-        let order = grid.sort_rows();
-        let rows: Vec<usize> = order.iter().map(|&row| rows[row]).collect();
         if std::mem::take(&mut self.lib_reveal) {
             grid.reveal = grid.selected;
         }
@@ -5159,7 +5281,11 @@ impl App {
         // through them as they are drawn.
         self.lib_order.clone_from(&rows);
 
-        let did = table::show(ui, "library", &mut grid);
+        let did = {
+            let this = &*self;
+            let mut fill = |row: usize| this.library_cells(&facts, rows[row], &shown);
+            table::show_lazily(ui, "library", &mut grid, &mut fill)
+        };
         self.apply_column_visibility(did.column_visibility);
         self.menu_anchor = did
             .selected_rect
@@ -5329,6 +5455,7 @@ impl App {
             self.lib_draft = meta.clone();
             self.lib_genres_buf = meta.genres.join(", ");
         }
+        self.lib_generation += 1;
         self.lib_entries[i].meta = meta;
         self.lib_entries[i].name = self.lib_entries[i].meta.name.clone();
         self.lib_entries[i].added_at = self.lib_entries[i].meta.added_at.clone();
@@ -7735,6 +7862,85 @@ fn backups_clock(captured: u64) -> Option<String> {
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    /// The library table's sync, gathered once for every row, answers what
+    /// the pedal's presets searched one tone at a time answer.
+    #[test]
+    fn a_tables_sync_and_fit_agree_with_one_tones() {
+        let _scratch = library::tests::Scratch::new("sync-once");
+        let (mut app, _events, _cmds) = app();
+        let (same, _) = library::keep("Glass Clean", "hxpreset", b"glass").unwrap();
+        let (renamed, _) = library::keep("Brown Lead", "hxpreset", b"brown").unwrap();
+        let (absent, _) = library::keep("Surf Spring", "hxpreset", b"surf").unwrap();
+        let (other, _) = library::keep("Velvet Drive", "vxpreset", b"velvet").unwrap();
+        let tones = [
+            (same.as_str(), "Glass Clean"),
+            (renamed.as_str(), "Brown Lead"),
+            (absent.as_str(), "Surf Spring"),
+            (other.as_str(), "Velvet Drive"),
+            ("not-in-the-library", "Nowhere"),
+        ];
+        // One tone at a time, as the table asked before: the pedal's
+        // presets searched for each.
+        let linear = |app: &App, hash: &str, name: &str| {
+            if !app.tone_kind_compatible(hash) || app.mirror.is_empty() {
+                return theme::Sync::Unknown;
+            }
+            if app.mirror.values().any(|known| known == hash) {
+                theme::Sync::Same
+            } else if app.presets.iter().any(|known| known == name) {
+                theme::Sync::Differs
+            } else {
+                theme::Sync::Absent
+            }
+        };
+        for connected in [false, true] {
+            if connected {
+                app.connection = Connection::Online;
+                app.device = "HX Stomp".into();
+                app.firmware = "3.80".into();
+                app.mirror = [(0, same.clone()), (1, "someone-else".to_owned())].into();
+                app.presets = vec!["Glass Clean".into(), "Brown Lead".into()];
+            }
+            let holdings = app.pedal_holdings();
+            let pedal = app.pedal();
+            for (hash, name) in tones {
+                let compatible = app.tone_kind_compatible(hash);
+                let gathered = app.tone_sync_in(&holdings, compatible, hash, name);
+                assert_eq!(gathered, linear(&app, hash, name), "{name}");
+                assert_eq!(app.tone_sync(hash, name), gathered, "{name}");
+            }
+            let entry = |pro: bool, marker: Option<devices::Marker>| LibEntry {
+                hash: String::new(),
+                series: String::new(),
+                name: String::new(),
+                line: String::new(),
+                meta: library::Meta::default(),
+                added_at: String::new(),
+                modified_at: String::new(),
+                downloads: None,
+                rating: None,
+                version: 1,
+                versions: 1,
+                chain: Vec::new(),
+                pro,
+                marker,
+                firmware: String::new(),
+            };
+            for entry in [
+                entry(false, None),
+                entry(
+                    true,
+                    devices::Marker::of_device("StompStation PRO", "2.0.10"),
+                ),
+                entry(false, devices::Marker::of_device("HX Stomp", "3.80")),
+            ] {
+                let one = app.fit(&entry, false);
+                let gathered = App::fit_for(pedal.as_ref(), &entry, false);
+                assert_eq!((one.plays, one.why), (gathered.plays, gathered.why));
+            }
+        }
+    }
 
     /// An idle app asks for no frame at all. What changes with time asks
     /// for one when it is due, and nothing that is already past keeps

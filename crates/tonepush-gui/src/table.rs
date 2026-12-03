@@ -287,6 +287,33 @@ pub struct Did {
 
 /// Draw it, and answer with what happened.
 pub fn show(ui: &mut Ui, id: &str, grid: &mut Grid) -> Did {
+    show_filling(ui, id, grid, None)
+}
+
+/// Makes a row's cells, by its place among the rows drawn.
+pub type Fill<'a> = &'a mut dyn FnMut(usize) -> Vec<Cell>;
+
+/// [`show`] for a grid whose rows are left empty until they are drawn:
+/// `fill` makes a row's cells the first time the table draws it, so a
+/// library of thousands builds only the rows on screen. The rows must
+/// already be in their order, which the caller works out from
+/// [`sort_order`].
+pub fn show_lazily(ui: &mut Ui, id: &str, grid: &mut Grid, fill: Fill<'_>) -> Did {
+    show_filling(ui, id, grid, Some(fill))
+}
+
+/// The order that sorts rows on these cells, one per row: ascending, or
+/// that turned around. The same order [`Grid::sort_rows`] puts rows in.
+pub fn sort_order(cells: &[Cell], ascending: bool) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..cells.len()).collect();
+    order.sort_by_cached_key(|&row| cells[row].key());
+    if !ascending {
+        order.reverse();
+    }
+    order
+}
+
+fn show_filling<'a>(ui: &mut Ui, id: &str, grid: &'a mut Grid, fill: Option<Fill<'a>>) -> Did {
     if grid.rows.is_empty() && !grid.nothing_yet.is_empty() {
         // Headers first, then the sentence under them: an empty table that
         // shows nothing at all looks broken, and one that shows only a sentence
@@ -358,6 +385,7 @@ pub fn show(ui: &mut Ui, id: &str, grid: &mut Grid) -> Did {
 
     let mut delegate = Delegate {
         grid,
+        fill,
         did: Did::default(),
         // Taken from the table's own name, so it is the same id next frame.
         // See `Delegate::id`.
@@ -547,6 +575,8 @@ pub fn column_menu(
 
 struct Delegate<'a> {
     grid: &'a mut Grid,
+    /// Makes the cells of a row left empty, when it is drawn.
+    fill: Option<Fill<'a>>,
     did: Did,
     /// The table's own id, for anything inside a cell that has to be the *same*
     /// widget from one frame to the next.
@@ -762,6 +792,11 @@ impl egui_table::TableDelegate for Delegate<'_> {
             self.did.drag_started = Some(row);
         }
 
+        if let (Some(fill), Some(cells)) = (self.fill.as_mut(), self.grid.rows.get_mut(row)) {
+            if cells.is_empty() {
+                *cells = fill(row);
+            }
+        }
         let Some(content) = self.grid.rows.get(row).and_then(|r| r.get(col)) else {
             return;
         };
