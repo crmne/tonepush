@@ -456,7 +456,7 @@ impl App {
                             for control in &group.controls {
                                 control_cell(
                                     ui,
-                                    catalog.as_ref(),
+                                    catalog.as_deref(),
                                     (position, group.paired),
                                     control,
                                     (knob, cell),
@@ -487,7 +487,7 @@ impl App {
                                     for control in &group.controls[start..start + count] {
                                         control_cell(
                                             ui,
-                                            catalog.as_ref(),
+                                            catalog.as_deref(),
                                             (position, group.paired),
                                             control,
                                             (knob, cell),

@@ -600,6 +600,29 @@ impl Catalog {
         self.displays.get(key)
     }
 
+    /// A number that changes when what the catalog says about a tone does:
+    /// its symbols, models and categories. Whatever was worked out from a
+    /// document with one catalog can be kept for as long as this holds.
+    pub fn fingerprint(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for symbol in &self.symbols {
+            symbol.number.hash(&mut hasher);
+            symbol.symbol.hash(&mut hasher);
+            symbol.parameters.hash(&mut hasher);
+            symbol.model.hash(&mut hasher);
+        }
+        let mut models: Vec<&Model> = self.models.values().collect();
+        models.sort_by(|a, b| a.id.cmp(&b.id));
+        for model in models {
+            (&model.id, &model.name, model.category).hash(&mut hasher);
+        }
+        for category in &self.categories {
+            (category.id, &category.name, &category.short_name).hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
     pub fn len(&self) -> usize {
         self.models.len()
     }

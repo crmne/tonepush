@@ -9,7 +9,7 @@
 //! reads the document; a TonePush tone carries the device the site lists.
 
 /// A family of pedals that share a preset format.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Family {
     /// Line 6's HX and Helix.
     Hx,
@@ -28,7 +28,7 @@ impl Family {
 
 /// What a tone is for: its family, then its model or, for a PRO, the
 /// firmware generation its chain needs.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Marker {
     pub family: Family,
     /// "Stomp", "Stomp XL", "Effects", "Helix", "Helix LT", "Helix Floor" or

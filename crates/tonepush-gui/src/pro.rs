@@ -1761,15 +1761,15 @@ fn group_category_id(group: &str) -> Option<u32> {
 
 /// A native PRO preset's chain as the strip of category colours the library
 /// draws: its blocks in the pedal's fixed order.
-pub(crate) fn preset_minis(bytes: &[u8]) -> Vec<crate::shell::Mini> {
+pub(crate) fn preset_hues(bytes: &[u8]) -> Vec<crate::shell::MiniOf<Option<String>>> {
     preset_blocks(bytes)
         .iter()
-        .map(|block| crate::shell::Mini::Block {
+        .map(|block| crate::shell::MiniOf::Block {
             colour: block
                 .get("category")
                 .and_then(Value::as_u64)
                 .and_then(|id| theme::category_name(id as u32))
-                .map_or_else(theme::muted, theme::category_colour),
+                .map(str::to_owned),
             on: block
                 .get("enabled")
                 .and_then(Value::as_bool)

@@ -125,6 +125,46 @@ struct SetlistTone {
     firmware: String,
 }
 
+/// [`App::tone_facts`] as kept between runs. Read again from the documents
+/// whenever another version, or another catalog, would read them otherwise.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct KeptFacts {
+    version: u32,
+    app: String,
+    catalog: u64,
+    facts: std::collections::HashMap<String, ToneFacts>,
+}
+
+impl KeptFacts {
+    const VERSION: u32 = 1;
+}
+
+/// What a pass of [`write_portable`] did.
+#[derive(Debug, Default, PartialEq)]
+struct PortableWritten {
+    written: usize,
+    refused: usize,
+}
+
+/// Write the `.hlx` of every HX tone that has not got one.
+fn write_portable(catalog: &Catalog) -> PortableWritten {
+    let mut done = PortableWritten::default();
+    for (hash, name) in library::awaiting_portable() {
+        let Some(bytes) = library::read(&hash) else {
+            continue;
+        };
+        let Some(preset) = hx_proto::preset::Preset::parse(&bytes) else {
+            done.refused += 1;
+            continue;
+        };
+        let hlx = hx_catalog::to_hlx(&preset, catalog, &name).to_pretty_string();
+        if library::attach_portable(&hash, &hlx).is_ok() {
+            done.written += 1;
+        }
+    }
+    done
+}
+
 /// What every row of the library table is drawn against, worked out once
 /// a frame.
 struct LibRowFacts {
@@ -160,11 +200,13 @@ struct PedalHoldings {
 /// What one stored tone says about itself, read from its document once when
 /// the library is read: its name, a one-line reading of its chain, the chain
 /// as colours, which pedal it was made for and on which firmware.
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 struct ToneFacts {
     name: String,
     line: String,
-    chain: Vec<shell::Mini>,
+    /// By category rather than colour, so it holds in either palette and
+    /// can be kept on disk.
+    chain: Vec<shell::MiniOf<Hue>>,
     marker: Option<devices::Marker>,
     firmware: String,
 }
@@ -342,7 +384,7 @@ pub struct App {
     from_device: Receiver<Evt>,
     pro: pro::Panel,
 
-    catalog: Option<Catalog>,
+    catalog: Option<std::sync::Arc<Catalog>>,
     connection: Connection,
 
     device: String,
@@ -720,11 +762,14 @@ pub struct App {
     /// and hashing a large library is nothing once and too much every frame.
     portable_hashes: std::collections::HashMap<String, String>,
     /// What each stored document says (its name, chain, pedal and firmware),
-    /// by hash and palette. A hash names bytes that never change, so a
-    /// library refresh reads only the documents it has not read before; the
-    /// palette is part of the key because a chain is kept in its colours.
-    /// Cleared when HX Edit's catalog, which names the blocks, changes.
-    tone_facts: std::collections::HashMap<(String, bool), ToneFacts>,
+    /// by hash. A hash names bytes that never change, so a library refresh
+    /// reads only the documents it has not read before, and what was read is
+    /// kept on disk for the next run. Cleared when HX Edit's catalog, which
+    /// names the blocks, changes.
+    tone_facts: std::collections::HashMap<String, ToneFacts>,
+    /// Whether [`App::tone_facts`] learned something since it was kept on
+    /// disk.
+    facts_dirty: bool,
     /// Whether the pedal's activity view was drawn this frame: the device
     /// worker wakes the UI for a line of activity only while it is.
     activity_drawn: bool,
@@ -735,6 +780,10 @@ pub struct App {
     lib_generation: u64,
     /// The library table's order, and what it was worked out from.
     lib_order_cache: Option<(LibOrderKey, Vec<usize>)>,
+    /// The portable copies being written off the UI thread, and whether
+    /// tones were kept since it started.
+    portable_writer: Option<std::sync::mpsc::Receiver<PortableWritten>>,
+    portable_again: bool,
 }
 
 /// The global settings the EQ panel drives, by the object id the device holds
@@ -1456,7 +1505,7 @@ impl App {
             pro: pro::Panel::new(ctx.clone()),
             // Without HX Edit installed everything still works, just with
             // numbers where names would be.
-            catalog: Catalog::load().ok(),
+            catalog: Catalog::load().ok().map(std::sync::Arc::new),
             connection: Connection::Offline,
             device: String::new(),
             firmware: String::new(),
@@ -1623,13 +1672,17 @@ impl App {
             cloud_files: None,
             portable_hashes: std::collections::HashMap::new(),
             tone_facts: std::collections::HashMap::new(),
+            facts_dirty: false,
             activity_drawn: false,
             waker: ctx.clone(),
             lib_generation: 0,
             lib_order_cache: None,
+            portable_writer: None,
+            portable_again: false,
         };
         // The library is on screen from the first frame, so it is read before
         // the first frame rather than when something happens to refresh it.
+        app.load_kept_facts();
         app.refresh_library();
         app.start_cloud_check();
         // Likewise what the pedal is holding, if a backup from a previous run
@@ -2149,6 +2202,7 @@ impl eframe::App for App {
     /// calls this even when it does not paint.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.drain_events();
+        self.settle_portable_writer();
         self.hold_close_while_busy(ctx);
         self.pro.drain();
         self.watch_usb(ctx);
@@ -3709,7 +3763,7 @@ impl App {
                 version: entry.version,
                 versions: entry.versions,
                 meta: entry.meta,
-                chain: fact.chain,
+                chain: fact.chain.iter().map(|mini| mini.map(hue_colour)).collect(),
                 pro,
                 marker: fact.marker,
                 firmware: fact.firmware,
@@ -3726,6 +3780,7 @@ impl App {
         self.lib_selected =
             selected.and_then(|h| self.lib_entries.iter().position(|e| e.hash == h));
         self.write_portable_copies();
+        self.keep_facts();
         // A tone deleted while it was on its way to the pedal is not played.
         self.settle_hearing();
     }
@@ -3740,33 +3795,69 @@ impl App {
     ///
     /// Idempotent and quiet: it writes the ones that are missing, which after
     /// the first pass is the one just kept.
+    ///
+    /// Written off the UI thread: after an import that is every tone, and a
+    /// conversion and a file each. A refresh while it runs asks for one more
+    /// pass when it finishes, for whatever was kept meanwhile.
     fn write_portable_copies(&mut self) {
-        let Some(catalog) = self.catalog.as_ref() else {
+        let Some(catalog) = self.catalog.clone() else {
             // No catalog, no symbol names, no honest `.hlx`. The byte-exact
             // copy is already safe on disk; this can wait for the model data.
             return;
         };
-        let mut written = 0;
-        let mut refused = 0;
-        for (hash, name) in library::awaiting_portable() {
-            let Some(bytes) = library::read(&hash) else {
-                continue;
-            };
-            let Some(preset) = hx_proto::preset::Preset::parse(&bytes) else {
-                refused += 1;
-                continue;
-            };
-            let hlx = hx_catalog::to_hlx(&preset, catalog, &name).to_pretty_string();
-            if library::attach_portable(&hash, &hlx).is_ok() {
-                written += 1;
+        // The tests' libraries are found from the thread that holds them.
+        if cfg!(test) {
+            let done = write_portable(&catalog);
+            self.portable_written(done);
+            return;
+        }
+        if self.portable_writer.is_some() {
+            self.portable_again = true;
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let waker = self.waker.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(write_portable(&catalog));
+            waker.request_repaint();
+        });
+        self.portable_writer = Some(rx);
+    }
+
+    /// Take what the portable copies' writer did, once it is done, and start
+    /// it again if more tones were kept while it ran.
+    fn settle_portable_writer(&mut self) {
+        let Some(rx) = &self.portable_writer else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(done) => {
+                self.portable_writer = None;
+                self.portable_written(done);
+                if std::mem::take(&mut self.portable_again) {
+                    self.write_portable_copies();
+                }
             }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.portable_writer = None,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
         }
-        if written > 0 {
-            self.log.push(format!("wrote {written} portable copies"));
-        }
-        if refused > 0 {
+    }
+
+    fn portable_written(&mut self, done: PortableWritten) {
+        if done.written > 0 {
             self.log
-                .push(format!("{refused} tones could not be read as presets"));
+                .push(format!("wrote {} portable copies", done.written));
+            // A tone found without its copy was remembered as having none;
+            // what the site holds is asked of that copy, so look again.
+            self.portable_hashes
+                .retain(|_, portable| !portable.is_empty());
+            self.lib_generation += 1;
+        }
+        if done.refused > 0 {
+            self.log.push(format!(
+                "{} tones could not be read as presets",
+                done.refused
+            ));
         }
     }
 
@@ -3855,15 +3946,70 @@ impl App {
         .min()
     }
 
-    /// [`App::library_facts`], read once per document and palette.
+    /// Use HX Edit's catalog from now on. What was read from documents with
+    /// the old one named their blocks with it, so it is read again.
+    fn set_catalog(&mut self, catalog: Option<Catalog>) {
+        self.catalog = catalog.map(std::sync::Arc::new);
+        self.tone_facts.clear();
+        self.facts_dirty = true;
+    }
+
+    /// [`App::library_facts`], read once per document.
     fn known_facts(&mut self, hash: &str) -> ToneFacts {
-        let key = (hash.to_owned(), theme::is_dark());
-        if let Some(facts) = self.tone_facts.get(&key) {
+        if let Some(facts) = self.tone_facts.get(hash) {
             return facts.clone();
         }
         let facts = self.library_facts(hash);
-        self.tone_facts.insert(key, facts.clone());
+        self.tone_facts.insert(hash.to_owned(), facts.clone());
+        self.facts_dirty = true;
         facts
+    }
+
+    /// What the catalog in use names, as [`KeptFacts`] records it.
+    fn catalog_fingerprint(&self) -> u64 {
+        self.catalog
+            .as_ref()
+            .map_or(0, |catalog| catalog.fingerprint())
+    }
+
+    /// Take up the facts the last run kept, if they were read by this
+    /// version with this catalog.
+    fn load_kept_facts(&mut self) {
+        let Some(kept) = library::facts_path()
+            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|bytes| serde_json::from_slice::<KeptFacts>(&bytes).ok())
+        else {
+            return;
+        };
+        if kept.version == KeptFacts::VERSION
+            && kept.app == env!("CARGO_PKG_VERSION")
+            && kept.catalog == self.catalog_fingerprint()
+        {
+            self.tone_facts = kept.facts;
+        }
+    }
+
+    /// Keep what was read for the next run, for the documents the store
+    /// still holds, once something new was read.
+    fn keep_facts(&mut self) {
+        if !std::mem::take(&mut self.facts_dirty) {
+            return;
+        }
+        self.tone_facts
+            .retain(|hash, _| library::kind(hash).is_some());
+        let Some(path) = library::facts_path() else {
+            return;
+        };
+        let kept = KeptFacts {
+            version: KeptFacts::VERSION,
+            app: env!("CARGO_PKG_VERSION").to_owned(),
+            catalog: self.catalog_fingerprint(),
+            facts: std::mem::take(&mut self.tone_facts),
+        };
+        if let Ok(json) = serde_json::to_vec(&kept) {
+            let _ = library::atomic_write(path, json);
+        }
+        self.tone_facts = kept.facts;
     }
 
     fn library_facts(&self, hash: &str) -> ToneFacts {
@@ -3877,7 +4023,7 @@ impl App {
         if library::kind(hash).as_deref() == Some("vxpreset") {
             return ToneFacts {
                 line: pro::preset_content(&bytes).unwrap_or_default(),
-                chain: pro::preset_minis(&bytes),
+                chain: pro::preset_hues(&bytes),
                 marker: devices::of_pro_document(&bytes),
                 ..fallback
             };
@@ -3897,11 +4043,11 @@ impl App {
             blocks.sort_by_key(|block| (block.path, block.position));
             let chain = blocks
                 .iter()
-                .map(|block| shell::Mini::Block {
+                .map(|block| shell::MiniOf::Block {
                     colour: block
                         .category
                         .and_then(theme::category_name)
-                        .map_or_else(theme::muted, theme::category_colour),
+                        .map(str::to_owned),
                     on: block.enabled,
                 })
                 .collect();
@@ -3930,7 +4076,7 @@ impl App {
             catalog,
         );
         let chain = shell::minis(&session::chain_of(&preset), &preset.layout(), |block| {
-            catalog_colour(catalog, block)
+            catalog_hue(catalog, block)
         });
         ToneFacts {
             name: tone.name.clone(),
@@ -6798,8 +6944,7 @@ impl App {
         match rx.try_recv() {
             Ok(Ok(count)) => {
                 self.extracting = None;
-                self.catalog = Catalog::load().ok();
-                self.tone_facts.clear();
+                self.set_catalog(Catalog::load().ok());
                 self.onboarding_status = if self.catalog.is_some() {
                     self.note(format!("extracted {count} resource files"));
                     None
@@ -7537,7 +7682,18 @@ fn attach_range(path: &hx_proto::preset::Path, opening: bool) -> Option<(usize, 
 
 /// A block's category colour by the catalog, for a chain drawn from a
 /// document: effects only, in the muted ink when the catalog does not know it.
-fn catalog_colour(catalog: &Catalog, block: &session::Block) -> Option<egui::Color32> {
+/// A block's category, by name: `None` for a model the catalog cannot
+/// place, drawn muted.
+type Hue = Option<String>;
+
+/// The colour a block of `hue` is drawn in, in the palette in use.
+fn hue_colour(hue: &Hue) -> egui::Color32 {
+    hue.as_deref()
+        .map_or_else(theme::muted, theme::category_colour)
+}
+
+/// A block's category in the catalog, or nothing for what is not a block.
+fn catalog_hue(catalog: &Catalog, block: &session::Block) -> Option<Hue> {
     if block.kind != hx_proto::preset::Kind::Block {
         return None;
     }
@@ -7546,9 +7702,7 @@ fn catalog_colour(catalog: &Catalog, block: &session::Block) -> Option<egui::Col
             .model_number(block.model)
             .and_then(|model| catalog.category_of(&model.id))
             .and_then(|id| catalog.category(id))
-            .map_or_else(theme::muted, |category| {
-                theme::category_colour(&category.name)
-            }),
+            .map(|category| category.name.clone()),
     )
 }
 
@@ -7862,6 +8016,74 @@ fn backups_clock(captured: u64) -> Option<String> {
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    /// A document's facts are read once, in whichever palette, and again
+    /// once the catalog changes. Its file going away shows which: a read
+    /// from the cache still knows the tone, a fresh one cannot.
+    #[test]
+    fn a_documents_facts_are_read_once_per_catalog() {
+        let _scratch = library::tests::Scratch::new("facts-cache");
+        let (mut app, _events, _cmds) = app();
+        app.set_catalog(None);
+        let ctx = egui::Context::default();
+        theme::install(&ctx, theme::Appearance::Dark);
+        let fixture = include_bytes!("../../hx-proto/tests/fixtures/gen-04-full-rig.hxpreset");
+        let (hash, _) = library::keep("Full Rig", "hxpreset", fixture).unwrap();
+        let read = app.known_facts(&hash);
+        assert!(read.marker.is_some(), "the document was read");
+        assert!(!read.firmware.is_empty(), "the document was read");
+
+        std::fs::remove_file(library::object_path(&hash).unwrap()).unwrap();
+        assert_eq!(app.known_facts(&hash), read, "read once");
+        theme::install(&ctx, theme::Appearance::Light);
+        assert_eq!(app.known_facts(&hash), read, "in either palette");
+
+        app.set_catalog(None);
+        assert!(
+            app.known_facts(&hash).firmware.is_empty(),
+            "a catalog change reads the document again"
+        );
+        assert!(
+            app.known_facts("another-hash").firmware.is_empty(),
+            "another hash is another document"
+        );
+    }
+
+    /// What one run read from the library's documents, the next run knows
+    /// without reading them, while the catalog is the same one.
+    #[test]
+    fn facts_are_kept_between_runs_for_the_same_catalog() {
+        let _scratch = library::tests::Scratch::new("facts-kept");
+        let fixture = include_bytes!("../../hx-proto/tests/fixtures/gen-04-full-rig.hxpreset");
+        let (hash, _) = library::keep("Full Rig", "hxpreset", fixture).unwrap();
+        let read = {
+            let (mut app, _events, _cmds) = app();
+            app.refresh_library();
+            app.known_facts(&hash)
+        };
+        assert!(!read.firmware.is_empty());
+        let path = library::facts_path().unwrap();
+        assert!(path.is_file(), "kept beside the index");
+
+        let (mut next, _events, _cmds) = app();
+        let object = library::object_path(&hash).unwrap();
+        let bytes = std::fs::read(&object).unwrap();
+        std::fs::remove_file(&object).unwrap();
+        assert_eq!(next.known_facts(&hash), read, "known without reading");
+        std::fs::write(&object, &bytes).unwrap();
+
+        // Kept with another catalog: read again.
+        let mut kept: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        kept["catalog"] = (next.catalog_fingerprint() ^ 1).into();
+        std::fs::write(&path, serde_json::to_vec(&kept).unwrap()).unwrap();
+        std::fs::remove_file(&object).unwrap();
+        let (mut other, _events, _cmds) = app();
+        assert!(
+            other.known_facts(&hash).firmware.is_empty(),
+            "another catalog's facts are not taken up"
+        );
+    }
 
     /// The library table's sync, gathered once for every row, answers what
     /// the pedal's presets searched one tone at a time answer.

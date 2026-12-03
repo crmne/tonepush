@@ -149,6 +149,11 @@ fn file_name(name: &str, hash: &str, ext: &str) -> String {
 static PLACES: std::sync::Mutex<Option<(PathBuf, BTreeMap<String, PathBuf>)>> =
     std::sync::Mutex::new(None);
 
+/// Held while objects are swept out of the store, and while a portable copy
+/// is written beside one, so a copy written off the UI thread never lands
+/// beside a tone just swept away, where it would read as a tone of its own.
+static SWEEPING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Read every object and remember where it is.
 fn rescan() -> BTreeMap<String, PathBuf> {
     let mut found = BTreeMap::new();
@@ -322,7 +327,8 @@ fn rename_pair(old: &Path, new: &Path) -> bool {
 /// only the first would make the library a place tones can get into and not out
 /// of; keeping only the second would lose the snapshots and the routing.
 pub fn attach_portable(hash: &str, hlx: &str) -> Result<(), String> {
-    let Some(path) = object_path(hash) else {
+    let _sweeping = SWEEPING.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(path) = object_path(hash).filter(|path| path.is_file()) else {
         return Err("that tone is not in the store".to_owned());
     };
     if path.extension().is_some_and(|e| e == "hlx") {
@@ -495,6 +501,13 @@ fn fill_history(hash: &str, meta: &mut Meta) -> bool {
     }
     meta.rating = meta.rating.min(5);
     true
+}
+
+/// Where what was worked out from the library's documents is kept between
+/// runs: beside the index, and safe to delete, since all of it can be read
+/// from the documents again.
+pub fn facts_path() -> Option<PathBuf> {
+    dir().map(|d| d.join(".facts.json"))
 }
 
 fn index_path() -> Option<PathBuf> {
@@ -1099,6 +1112,7 @@ pub fn collect_garbage() -> usize {
         return 0;
     }
     let Some(live) = referenced() else { return 0 };
+    let _sweeping = SWEEPING.lock().unwrap_or_else(|e| e.into_inner());
     let trash = dir.join(".trash");
     let mut swept = 0;
     // What is on disk, by what it actually is. The file name says the tone's

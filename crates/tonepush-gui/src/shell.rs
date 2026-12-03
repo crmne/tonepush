@@ -1236,10 +1236,29 @@ pub(crate) fn deck_actions(ui: &mut Ui, actions: &DeckActions) -> DeckAsked {
 
 /// One block of the mini chain: its category colour, or a dashed square when
 /// it is off; a parallel stretch stacks its lanes.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Mini {
-    Block { colour: Color32, on: bool },
-    Stack(Vec<(Color32, bool)>),
+pub(crate) type Mini = MiniOf<Color32>;
+
+/// A mini chain's shape, with whatever each block is coloured by: its
+/// colour when drawn, its category where it is kept.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum MiniOf<T> {
+    Block { colour: T, on: bool },
+    Stack(Vec<(T, bool)>),
+}
+
+impl<T> MiniOf<T> {
+    /// The same shape, each block coloured by `colour`.
+    pub(crate) fn map<U>(&self, colour: impl Fn(&T) -> U) -> MiniOf<U> {
+        match self {
+            MiniOf::Block { colour: hue, on } => MiniOf::Block {
+                colour: colour(hue),
+                on: *on,
+            },
+            MiniOf::Stack(lanes) => {
+                MiniOf::Stack(lanes.iter().map(|(hue, on)| (colour(hue), *on)).collect())
+            }
+        }
+    }
 }
 
 /// A preset's chain as a strip of category colours.
@@ -1312,12 +1331,12 @@ pub(crate) fn mini_chain_sized(ui: &mut Ui, chain: &[Mini], square: f32, wire: f
 /// A chain as a strip of category colours, in the order the signal meets
 /// the blocks, a parallel stretch stacked. `colour` says what a block is drawn
 /// in, or `None` to leave it out (the endpoints and junctions).
-pub(crate) fn minis(
+pub(crate) fn minis<T: Clone>(
     chain: &[crate::session::Block],
     layout: &hx_proto::preset::Layout,
-    colour: impl Fn(&crate::session::Block) -> Option<Color32>,
-) -> Vec<Mini> {
-    let block = |slot: usize| -> Option<(Color32, bool)> {
+    colour: impl Fn(&crate::session::Block) -> Option<T>,
+) -> Vec<MiniOf<T>> {
+    let block = |slot: usize| -> Option<(T, bool)> {
         let block = chain.iter().find(|b| b.position == slot as i64)?;
         colour(block).map(|colour| (colour, block.enabled))
     };
@@ -1325,7 +1344,7 @@ pub(crate) fn minis(
     for path in &layout.paths {
         for slot in &path.head {
             if let Some((colour, on)) = block(*slot) {
-                strip.push(Mini::Block { colour, on });
+                strip.push(MiniOf::Block { colour, on });
             }
         }
         let longest = path
@@ -1335,7 +1354,7 @@ pub(crate) fn minis(
             .max()
             .unwrap_or(0);
         for column in 0..longest {
-            let lanes: Vec<(Color32, bool)> = path
+            let lanes: Vec<(T, bool)> = path
                 .lanes
                 .iter()
                 .filter_map(|lane| lane.blocks.get(column))
@@ -1343,16 +1362,16 @@ pub(crate) fn minis(
                 .collect();
             match lanes.len() {
                 0 => {}
-                1 => strip.push(Mini::Block {
-                    colour: lanes[0].0,
+                1 => strip.push(MiniOf::Block {
+                    colour: lanes[0].0.clone(),
                     on: lanes[0].1,
                 }),
-                _ => strip.push(Mini::Stack(lanes)),
+                _ => strip.push(MiniOf::Stack(lanes)),
             }
         }
         for slot in &path.tail {
             if let Some((colour, on)) = block(*slot) {
-                strip.push(Mini::Block { colour, on });
+                strip.push(MiniOf::Block { colour, on });
             }
         }
     }
