@@ -1375,15 +1375,19 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, colour: Color32) -> Response {
 }
 
 /// A slider `width` points wide: fastframe-ui's, to whole steps of `step`;
-/// the response is changed when it moved.
+/// the response is changed when it moved. `name` is what assistive
+/// technology announces, the setting it changes.
 pub fn slider(
     ui: &mut Ui,
+    name: &str,
     value: &mut f32,
     range: std::ops::RangeInclusive<f32>,
     step: f32,
     width: f32,
 ) -> Response {
-    let mut slider = fastframe_ui::Slider::new(value, range).length(width);
+    let mut slider = fastframe_ui::Slider::new(value, range)
+        .length(width)
+        .label(name);
     if step > 0.0 {
         slider = slider.step(step);
     }
@@ -1589,7 +1593,24 @@ pub fn paint_footswitch(
 
 #[cfg(test)]
 mod tests {
-    use super::knob_drag_delta;
+    use super::{knob_drag_delta, slider};
+    use egui_kittest::kittest::Queryable;
+
+    #[test]
+    fn a_slider_is_announced_by_the_setting_it_changes() {
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(300.0, 60.0))
+            .build_ui_state(
+                |ui, value: &mut f32| {
+                    slider(ui, "Tempo", value, 40.0..=240.0, 1.0, 200.0);
+                },
+                120.0,
+            );
+        // The harness's accessibility check fails a run with an unnamed
+        // widget, and the slider is found by its name.
+        harness.run();
+        harness.get_by_label("Tempo");
+    }
 
     #[test]
     fn shift_drag_is_ten_times_finer_than_an_ordinary_knob_drag() {

@@ -778,7 +778,14 @@ impl App {
                                     .max_decimals(1),
                             );
                             ui.add_space(12.0);
-                            let slid = theme::slider(ui, &mut value, *min..=*max, 1.0, 200.0);
+                            let slid = theme::slider(
+                                ui,
+                                setting.name,
+                                &mut value,
+                                *min..=*max,
+                                1.0,
+                                200.0,
+                            );
                             if typed.changed() || slid.changed() {
                                 write = Some((setting.id, value));
                             }

@@ -142,8 +142,16 @@ fn setting_control(
             if let (Some(min), Some(max)) = (description.min, description.max) {
                 ui.add_space(12.0);
                 let mut slid = number as f32;
-                if theme::slider(ui, &mut slid, min as f32..=max as f32, step as f32, 200.0)
-                    .changed()
+                let name = node_label(path, description);
+                if theme::slider(
+                    ui,
+                    &name,
+                    &mut slid,
+                    min as f32..=max as f32,
+                    step as f32,
+                    200.0,
+                )
+                .changed()
                 {
                     changed = json_number(f64::from(slid));
                 }
