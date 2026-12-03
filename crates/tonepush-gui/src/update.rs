@@ -340,6 +340,11 @@ impl Updates {
         }
     }
 
+    /// When the daily check is next due, once the first has started.
+    pub fn next_check(&self) -> Option<Instant> {
+        self.next_check.filter(|_| !self.checking)
+    }
+
     /// Starts the daily check when it is due and takes whatever the threads
     /// have answered.
     pub fn poll(&mut self, ctx: &egui::Context) {

@@ -517,11 +517,40 @@ impl RepaintSignal {
         let _ = self.0.set(ctx.clone());
     }
 
+    /// Whether `evt` should wake the UI, as it stands now.
+    fn wanted(&self, evt: &Evt) -> bool {
+        wakes(evt, self.0.get().is_some_and(activity_shown))
+    }
+
     fn request(&self) {
         if let Some(ctx) = self.0.get() {
             ctx.request_repaint();
         }
     }
+}
+
+/// Where the UI says whether the pedal's activity view is on screen.
+fn activity_shown_id() -> egui::Id {
+    egui::Id::unique("tonepush-activity-shown")
+}
+
+/// Say whether the pedal's activity view was on screen this frame. The
+/// worker reads it to decide whether a line of activity wakes the UI.
+pub(crate) fn set_activity_shown(ctx: &egui::Context, shown: bool) {
+    ctx.data_mut(|data| data.insert_temp(activity_shown_id(), shown));
+}
+
+fn activity_shown(ctx: &egui::Context) -> bool {
+    ctx.data(|data| data.get_temp(activity_shown_id()))
+        .unwrap_or(false)
+}
+
+/// Whether an event from the worker wakes the UI. A line of activity only
+/// fills the diagnostic log, which nothing else shows: the pedal's
+/// chatter, which arrives while it sits idle, waits in the channel for the
+/// next frame rather than redrawing the window for a log nobody sees.
+fn wakes(evt: &Evt, activity_shown: bool) -> bool {
+    !matches!(evt, Evt::Activity(_)) || activity_shown
 }
 
 #[derive(Clone)]
@@ -532,7 +561,10 @@ struct Events {
 
 impl Events {
     fn send(&self, evt: Evt) {
-        if self.tx.send(evt).is_ok() {
+        // Decided before the event moves into the channel, and woken after,
+        // so the frame it wakes finds it there.
+        let wanted = self.repaint.wanted(&evt);
+        if self.tx.send(evt).is_ok() && wanted {
             self.repaint.request();
         }
     }
@@ -2695,6 +2727,43 @@ mod tests {
     use hx_proto::{ChannelId, Frame};
     use std::collections::{BTreeMap, VecDeque};
     use std::sync::Mutex;
+
+    /// A line of activity, which every notification from the pedal sends,
+    /// chatter included, wakes the UI only while the activity view shows
+    /// it. Everything else the worker sends wakes it at once.
+    #[test]
+    fn only_shown_activity_and_real_events_wake_the_ui() {
+        let chatter = Evt::Activity("event 22: [120.0]".into());
+        assert!(!wakes(&chatter, false));
+        assert!(wakes(&chatter, true));
+        for evt in [Evt::Disconnected, Evt::Presets(vec!["Glass Clean".into()])] {
+            assert!(wakes(&evt, false));
+            assert!(wakes(&evt, true));
+        }
+
+        let ctx = egui::Context::default();
+        let signal = RepaintSignal::default();
+        assert!(!signal.wanted(&chatter), "nothing to wake before binding");
+        signal.bind(&ctx);
+        assert!(!signal.wanted(&chatter), "the view starts closed");
+        set_activity_shown(&ctx, true);
+        assert!(signal.wanted(&chatter));
+        set_activity_shown(&ctx, false);
+        assert!(!signal.wanted(&chatter));
+        assert!(signal.wanted(&Evt::Disconnected));
+    }
+
+    /// A worker's activity sent while nobody looks still reaches the log.
+    #[test]
+    fn unshown_activity_still_arrives() {
+        let (tx, rx) = mpsc::channel();
+        let ctx = egui::Context::default();
+        let repaint = RepaintSignal::default();
+        repaint.bind(&ctx);
+        let events = Events { tx, repaint };
+        events.send(Evt::Activity("event 20".into()));
+        assert!(matches!(rx.try_recv(), Ok(Evt::Activity(line)) if line == "event 20"));
+    }
 
     /// The snapshot names are the only dates this program writes, and they are
     /// what a person reads when choosing which copy of their pedal to go back

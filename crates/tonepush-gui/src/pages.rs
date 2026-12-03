@@ -805,6 +805,7 @@ impl App {
     /// What the worker has been doing, newest last: a diagnostic, kept out
     /// of the way until asked for.
     fn pedal_activity(&mut self, ui: &mut Ui) {
+        self.activity_drawn = true;
         section_head(
             ui,
             "Activity",

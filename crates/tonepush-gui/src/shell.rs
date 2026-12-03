@@ -2622,10 +2622,9 @@ impl App {
             }
         } else if self.loading {
             parts.push(State::Busy("Loading from the pedal".to_owned()));
-        } else if self
-            .busy_since
-            .is_some_and(|since| since.elapsed() > std::time::Duration::from_millis(150))
-        {
+        } else if self.busy_since.is_some_and(|since| {
+            since.elapsed() > std::time::Duration::from_millis(crate::BUSY_AFTER_MS)
+        }) {
             parts.push(State::Busy("Writing to the pedal".to_owned()));
         }
         if !self.status.is_empty() {

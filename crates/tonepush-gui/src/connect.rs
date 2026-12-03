@@ -268,8 +268,10 @@ impl App {
         match self.watch.due {
             Some(due) if now >= due => {
                 let (tx, rx) = std::sync::mpsc::channel();
+                let waker = ctx.clone();
                 std::thread::spawn(move || {
                     let _ = tx.send(Listed::scan());
+                    waker.request_repaint();
                 });
                 self.watch.scanning = Some(rx);
                 self.watch.due = Some(now + WATCH_EVERY);

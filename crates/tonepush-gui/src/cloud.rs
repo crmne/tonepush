@@ -1445,11 +1445,12 @@ impl CloudClient {
 /// Ask the Song index what native files are already published, off the UI
 /// thread. Failure yields no value; a successful empty catalog yields an empty
 /// set so the library can still offer its first publish action.
-pub fn published(local_hashes: Vec<String>) -> Receiver<BTreeSet<String>> {
+pub fn published(local_hashes: Vec<String>, waker: egui::Context) -> Receiver<BTreeSet<String>> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
         if let Ok(hashes) = fetch_published(&CloudClient::new(site()), &local_hashes) {
             let _ = tx.send(hashes);
+            waker.request_repaint();
         }
     });
     rx

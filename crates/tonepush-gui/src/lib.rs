@@ -75,6 +75,9 @@ enum LoadKind {
 /// One row in the library browser: which tone it is (the hash of its bytes,
 /// which is its identity), what it is called, a one-line reading of the chain
 /// derived from the document, and its saved metadata.
+/// How long a write to the pedal runs before the status line mentions it.
+const BUSY_AFTER_MS: u64 = 150;
+
 #[derive(Clone)]
 struct LibEntry {
     hash: String,
@@ -697,6 +700,11 @@ pub struct App {
     /// palette is part of the key because a chain is kept in its colours.
     /// Cleared when HX Edit's catalog, which names the blocks, changes.
     tone_facts: std::collections::HashMap<(String, bool), ToneFacts>,
+    /// Whether the pedal's activity view was drawn this frame: the device
+    /// worker wakes the UI for a line of activity only while it is.
+    activity_drawn: bool,
+    /// Wakes the UI when a thread the app started has an answer for it.
+    waker: egui::Context,
 }
 
 /// The global settings the EQ panel drives, by the object id the device holds
@@ -1585,6 +1593,8 @@ impl App {
             cloud_files: None,
             portable_hashes: std::collections::HashMap::new(),
             tone_facts: std::collections::HashMap::new(),
+            activity_drawn: false,
+            waker: ctx.clone(),
         };
         // The library is on screen from the first frame, so it is read before
         // the first frame rather than when something happens to refresh it.
@@ -2158,17 +2168,19 @@ impl eframe::App for App {
             self.go_to(shell::Page::Pedal);
         }
         self.settle_pro_auditions();
-        // Device events wake the UI directly. This slow fallback is for the
-        // other background receivers (resource extraction and cloud work), so
-        // an otherwise idle editor does not rebuild the whole immediate-mode
-        // interface several times per second.
-        ctx.request_repaint_after(Duration::from_secs(1));
+        // Device events and every background thread wake the UI when they
+        // have something for it, so an idle editor draws nothing. What only
+        // time changes is woken for when it is due.
+        if let Some(due) = self.next_wake() {
+            ctx.request_repaint_after(due.saturating_duration_since(std::time::Instant::now()));
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // First, so every scroll area this frame reads the scaled input.
         self.scrolling.apply(ui.ctx());
         self.draw(ui);
+        session::set_activity_shown(ui.ctx(), std::mem::take(&mut self.activity_drawn));
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -2497,7 +2509,7 @@ impl App {
                 (!portable.is_empty()).then(|| portable.clone())
             })
             .collect();
-        self.cloud_check = Some(cloud::published(hashes));
+        self.cloud_check = Some(cloud::published(hashes, self.waker.clone()));
     }
 
     /// The editing keys every editor answers to. Skipped while something has
@@ -3773,6 +3785,27 @@ impl App {
 
     /// The tone name and a one-line chain reading for a stored tone, read
     /// through the same codec the preview uses.
+    /// The next moment the interface changes on its own, with nothing sent
+    /// to it: a search that waits for typing to stop, "Writing to the pedal"
+    /// once a write takes long enough to mention, the note of what was put
+    /// going away, and the daily update check.
+    /// One already past is this frame's to act on, so only what is still to
+    /// come wakes a later one.
+    fn next_wake(&self) -> Option<std::time::Instant> {
+        let now = std::time::Instant::now();
+        [
+            self.cloud_search_due,
+            self.busy_since
+                .map(|since| since + Duration::from_millis(BUSY_AFTER_MS)),
+            self.wrote.as_ref().map(|(_, at)| *at + put::wrote_for()),
+            self.updates.next_check(),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|due| *due > now)
+        .min()
+    }
+
     /// [`App::library_facts`], read once per document and palette.
     fn known_facts(&mut self, hash: &str) -> ToneFacts {
         let key = (hash.to_owned(), theme::is_dark());
@@ -6610,8 +6643,10 @@ impl App {
                 .unwrap_or_default()
         ));
         self.extracting = Some(rx);
+        let waker = self.waker.clone();
         std::thread::spawn(move || {
             let _ = tx.send(hx_catalog::extract::from_installer(&installer));
+            waker.request_repaint();
         });
     }
 
@@ -6622,8 +6657,10 @@ impl App {
         self.onboarding_status =
             Some("found HX Edit installed on this machine; copying its data…".into());
         self.extracting = Some(rx);
+        let waker = self.waker.clone();
         std::thread::spawn(move || {
             let _ = tx.send(hx_catalog::extract::from_installed());
+            waker.request_repaint();
         });
     }
 
@@ -7698,6 +7735,35 @@ fn backups_clock(captured: u64) -> Option<String> {
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    /// An idle app asks for no frame at all. What changes with time asks
+    /// for one when it is due, and nothing that is already past keeps
+    /// asking.
+    #[test]
+    fn an_idle_app_wakes_only_for_what_is_due() {
+        let (mut app, _events, _cmds) = app();
+        app.cloud_search_due = None;
+        app.updates = update::Updates::default();
+        assert_eq!(app.next_wake(), None, "nothing to wait for");
+
+        let now = std::time::Instant::now();
+        app.cloud_search_due = Some(now + Duration::from_millis(350));
+        app.busy_since = Some(now);
+        let first = app.next_wake().expect("a write and a search are due");
+        assert!(first <= now + Duration::from_millis(BUSY_AFTER_MS));
+
+        app.cloud_search_due = Some(now - Duration::from_secs(1));
+        app.busy_since = Some(now - Duration::from_secs(1));
+        app.wrote = Some((
+            "Wrote Glass Clean to 05B".into(),
+            now - Duration::from_secs(60),
+        ));
+        assert_eq!(app.next_wake(), None, "what is past asks no more");
+
+        app.wrote = Some(("Wrote Glass Clean to 05B".into(), now));
+        let gone = app.next_wake().expect("the note goes away");
+        assert!(gone >= now + put::wrote_for() - Duration::from_millis(1));
+    }
 
     /// An app with channels that go nowhere, for testing state handling.
     fn app() -> (App, mpsc::Sender<Evt>, mpsc::Receiver<Cmd>) {

@@ -16,6 +16,11 @@ use crate::App;
 /// How long the deck says what was written, in seconds.
 const WROTE_FOR: f32 = 8.0;
 
+/// How long the deck says what was put.
+pub(crate) fn wrote_for() -> std::time::Duration {
+    std::time::Duration::from_secs_f32(WROTE_FOR)
+}
+
 /// What is on its way to the pedal's slots: the presets are its
 /// destinations until one is chosen.
 #[derive(Clone, Debug)]
