@@ -385,6 +385,8 @@ pub(crate) struct PedalPage {
 pub(crate) struct CardAsked {
     pub pages: bool,
     pub chevron: Response,
+    /// The card, which its chevron's menu hangs under.
+    pub card: Rect,
 }
 
 /// The pedal: a drawing of one in a well, its name, how it is connected, and
@@ -491,6 +493,7 @@ pub(crate) fn device_card(ui: &mut Ui, card: &DeviceCard, chosen: bool) -> CardA
     CardAsked {
         pages: response.clicked() && !chevron.clicked(),
         chevron,
+        card: rect,
     }
 }
 
@@ -1557,6 +1560,18 @@ fn device_card_chevron() -> egui::Id {
     egui::Id::unique("tonepush-device-card-menu")
 }
 
+/// The menu of the pedal's pages that the device card's chevron opens,
+/// hung under the whole card rather than the chevron.
+pub(crate) fn card_menu<R>(
+    asked: &CardAsked,
+    add: impl FnOnce(&mut fastframe_ui::MenuUi<'_>) -> R,
+) -> Option<R> {
+    theme::menu(228.0)
+        .id(device_card_menu())
+        .placement(fastframe_ui::PopoverPlacement::BottomStart)
+        .show_beside(&asked.chevron, asked.card, add)
+}
+
 /// The menu the device card's chevron opens: the pedal's pages. The
 /// screenshots open it.
 pub(crate) fn device_card_menu() -> egui::Id {
@@ -1796,38 +1811,34 @@ impl App {
         let mut opened = None;
         let mut let_go = false;
         let mut look = false;
-        theme::menu(228.0)
-            .id(device_card_menu())
-            .placement(fastframe_ui::PopoverPlacement::BottomStart)
-            .show(&asked.chevron, |ui| {
-                theme::menu_header(
-                    ui,
-                    &card.name,
-                    Some(if card.online {
-                        "connected"
-                    } else {
-                        "not connected"
-                    }),
-                );
-                if card.online && !pages.is_empty() {
-                    for (index, page) in pages.iter().enumerate() {
-                        if theme::menu_item(ui, Some(page.icon), &page.label, page.count.as_deref())
-                            .clicked()
-                        {
-                            opened = Some(index);
-                        }
-                    }
-                    theme::menu_separator(ui);
-                }
-                if card.online {
-                    let_go = theme::menu_item(ui, Some(Icon::Power), "Let the pedal go", None)
-                        .on_hover_text("Disconnect, so another editor can use the pedal")
-                        .clicked();
+        card_menu(&asked, |ui| {
+            theme::menu_header(
+                ui,
+                &card.name,
+                Some(if card.online {
+                    "connected"
                 } else {
-                    look =
-                        theme::menu_item(ui, Some(Icon::Usb), "Look for a pedal", None).clicked();
+                    "not connected"
+                }),
+            );
+            if card.online && !pages.is_empty() {
+                for (index, page) in pages.iter().enumerate() {
+                    if theme::menu_item(ui, Some(page.icon), &page.label, page.count.as_deref())
+                        .clicked()
+                    {
+                        opened = Some(index);
+                    }
                 }
-            });
+                theme::menu_separator(ui);
+            }
+            if card.online {
+                let_go = theme::menu_item(ui, Some(Icon::Power), "Let the pedal go", None)
+                    .on_hover_text("Disconnect, so another editor can use the pedal")
+                    .clicked();
+            } else {
+                look = theme::menu_item(ui, Some(Icon::Usb), "Look for a pedal", None).clicked();
+            }
+        });
         if asked.pages && card.online {
             self.go_to(Page::Pedal);
         }
@@ -2823,6 +2834,65 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_device_cards_menu_hangs_under_the_card() {
+        use egui_kittest::kittest::Queryable;
+        struct Seen {
+            card: egui::Rect,
+            chevron: egui::Rect,
+        }
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(400.0, 400.0))
+            .build_ui_state(
+                |ui, seen: &mut Seen| {
+                    // Its fonts and look apply from the pass after.
+                    if ui.ctx().cumulative_pass_nr() == 0 {
+                        crate::theme::install(ui.ctx(), crate::theme::Appearance::Dark);
+                        return;
+                    }
+                    ui.set_width(220.0);
+                    let card = super::DeviceCard {
+                        name: "HX Stomp".into(),
+                        status: "Connected".into(),
+                        online: true,
+                    };
+                    let asked = super::device_card(ui, &card, false);
+                    (seen.card, seen.chevron) = (asked.card, asked.chevron.rect);
+                    super::card_menu(&asked, |ui| {
+                        crate::theme::menu_item(ui, None, "Backups", None);
+                    });
+                },
+                Seen {
+                    card: egui::Rect::NOTHING,
+                    chevron: egui::Rect::NOTHING,
+                },
+            );
+        harness.run_steps(2);
+        let chevron = harness.state().chevron.center();
+        harness.hover_at(chevron);
+        harness.event(egui::Event::PointerButton {
+            pos: chevron,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.event(egui::Event::PointerButton {
+            pos: chevron,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(4);
+        let card = harness.state().card;
+        let row = harness.get_by_label("Backups").rect();
+        assert!(row.top() > card.bottom(), "{row:?} under {card:?}");
+        // Under the card's start, not the chevron's at its end.
+        assert!(
+            row.left() < card.left() + 24.0,
+            "{row:?} starts at {card:?}"
+        );
+    }
+
     use super::*;
 
     /// The title keeps its 320 points after the margin, the slot chip and
