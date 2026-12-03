@@ -369,8 +369,8 @@ pub fn install(ctx: &egui::Context, appearance: Appearance) {
     // egui falls back to dark when the desktop does not say.
     ctx.options_mut(|options| options.fallback_theme = egui::Theme::Dark);
     // fastframe-ui's components in TonePush's look, beside the egui style
-    // built above.
-    fastframe_ui::set_look_keeping_visuals(ctx, look::look());
+    // built above. It follows the appearance on its own.
+    fastframe_ui::set_look(ctx, look::look());
     choose(ctx, appearance);
 }
 
@@ -380,16 +380,13 @@ pub fn choose(ctx: &egui::Context, appearance: Appearance) {
     follow(ctx);
 }
 
-/// Read the theme egui resolved for this frame, so every token agrees with
-/// egui's own widgets. Called at the start of each frame; with the system
-/// appearance this is how a change on the desktop arrives.
+/// Read the theme egui resolved for this frame, so TonePush's own colours
+/// agree with egui's widgets and fastframe-ui's. Called at the start of
+/// each frame; with the system appearance this is how a change on the
+/// desktop arrives.
 pub fn follow(ctx: &egui::Context) {
     let dark = ctx.theme() == egui::Theme::Dark;
     DARK_NOW.with(|now| now.set(dark));
-    // fastframe-ui keeps the tokens of the appearance it was last given.
-    if fastframe_ui::theme(ctx).dark != dark {
-        fastframe_ui::set_tokens(ctx, fastframe_ui::look(ctx).tokens(dark));
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -554,7 +551,7 @@ fn style(palette: &Palette) -> egui::Style {
     };
     v.text_edit_bg_color = Some(v.extreme_bg_color);
     v.faint_bg_color = palette.raised;
-    v.code_bg_color = palette.raised;
+    v.code.bg_color = palette.raised;
     v.selection.bg_fill = alpha(palette.accent, 0.32);
     v.selection.stroke = Stroke::new(1.0, palette.accent_line);
     v.text_cursor.stroke = Stroke::new(1.5, palette.text);

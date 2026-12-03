@@ -2,17 +2,14 @@
 //! TonePush's palettes and sized to its controls, with the one button
 //! fastframe does not draw, the amber gradient that marks the next action.
 //!
-//! Set once at start-up ([`super::install`]) and its tokens again whenever
-//! the appearance changes ([`super::follow`]), keeping the egui style
-//! TonePush builds itself.
-
-use std::sync::Arc;
+//! Set once at start-up ([`super::install`]); fastframe-ui follows the
+//! appearance itself, keeping the egui style TonePush builds itself.
 
 use egui::{Color32, CornerRadius, Pos2, Stroke, Ui, Vec2};
-use fastframe_ui::environment::{AlertStyleKey, ButtonStyleKey};
 use fastframe_ui::{
-    alert_styles, button_styles, AlertConfiguration, AlertLayout, AlertStyle, ButtonConfiguration,
-    ButtonStyle, Colors, ControlSizes, Fill, Look, Size, Theme, Tint, Tokens,
+    alert_styles, button_styles, AlertConfiguration, AlertLayout, AlertStyle, BaseColors,
+    ButtonConfiguration, ButtonStyle, Colors, ControlSizes, Fill, KeycapStyle, Look, PerSize, Size,
+    Theme, Tint, Tokens, TypeScale,
 };
 
 use super::{alpha, mix, paint, Palette, Weight, DARK, LIGHT, RADIUS_CARD, RADIUS_CONTROL};
@@ -20,28 +17,31 @@ use super::{alpha, mix, paint, Palette, Weight, DARK, LIGHT, RADIUS_CARD, RADIUS
 /// TonePush's look.
 #[must_use]
 pub fn look() -> Look {
-    let mut look = Look::fastframe()
+    Look::fastframe()
+        .named("TonePush")
         .with_theme(theme())
-        .replace::<ButtonStyleKey, button_styles::Standard>(Arc::new(Push::Standard))
-        .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Push::Outline))
-        .replace::<ButtonStyleKey, button_styles::Ghost>(Arc::new(Push::Ghost))
-        .replace::<AlertStyleKey, alert_styles::Standard>(Arc::new(Banner));
-    look.name = "TonePush".to_owned();
-    for shape in [&mut look.light, &mut look.dark] {
-        shape.radius = f32::from(RADIUS_CONTROL);
-        shape.radius_lg = f32::from(RADIUS_CARD);
-        shape.font_size = 13.0;
-        shape.text_styles = fastframe_ui::TextStyles::for_base_size(13.0);
-        // The design's two button heights, 26 and 30, are Small and Medium.
-        shape.controls = ControlSizes {
-            heights: [22.0, 26.0, 30.0, 34.0],
-            paddings: [7.0, 9.0, 12.0, 14.0],
-            text_sizes: [11.5, 12.0, 13.0, 14.0],
-            icon_sizes: [12.0, 14.0, 15.0, 16.0],
-            gaps: [5.0, 6.0, 7.0, 8.0],
-        };
-    }
-    look
+        .replace(button_styles::Standard, Push::Standard)
+        .replace(button_styles::Outline, Push::Outline)
+        .replace(button_styles::Ghost, Push::Ghost)
+        .replace(alert_styles::Standard, Banner)
+        .with_shape(|shape| {
+            shape.radius = f32::from(RADIUS_CONTROL);
+            shape.radius_lg = f32::from(RADIUS_CARD);
+            shape.type_scale = TypeScale::for_base_size(13.0);
+            // The design's two button heights, 26 and 30, are Small and Medium.
+            shape.controls = ControlSizes {
+                heights: PerSize::new(22.0, 26.0, 30.0, 34.0),
+                paddings: PerSize::new(7.0, 9.0, 12.0, 14.0),
+                text_sizes: PerSize::new(11.5, 12.0, 13.0, 14.0),
+                icon_sizes: PerSize::new(12.0, 14.0, 15.0, 16.0),
+                gaps: PerSize::new(5.0, 6.0, 7.0, 8.0),
+            };
+            // Keys sit on raised caps with an edge, their letters semibold.
+            shape.keycap = KeycapStyle {
+                outline: true,
+                weight: Some(Weight::SemiBold),
+            };
+        })
 }
 
 /// TonePush's colours, from its dark and light palettes.
@@ -65,36 +65,30 @@ fn colours(p: &Palette) -> Colors {
     } else {
         "TonePush Light"
     };
-    let mut c = Colors::from_base_colors(name, p.dark, |base| {
-        Some(match base {
-            "window" => p.bg,
-            "panel" => p.bg,
-            "surface" => p.raised,
-            "surface_hover" => p.hover,
-            "surface_active" => p.pressed,
-            "outline" => p.line,
-            "text" => p.text,
-            "secondary" => p.muted,
-            "accent" => p.accent,
-            "accent_hover" => p.accent_bright,
-            "on_accent" => p.accent_ink,
-            "danger" => p.danger,
-            "warning" => p.hot,
-            "overlay" => p.panel,
-            "shadow" => p.scrim,
-            _ => return None,
-        })
-    });
+    let mut c = Colors::from_base(
+        name,
+        p.dark,
+        &BaseColors {
+            window: p.bg,
+            panel: p.bg,
+            surface: p.raised,
+            surface_hover: p.hover,
+            surface_active: p.pressed,
+            outline: p.line,
+            text: p.text,
+            secondary: p.muted,
+            accent: p.accent,
+            accent_hover: p.accent_bright,
+            on_accent: p.accent_ink,
+            danger: p.danger,
+            warning: p.hot,
+            overlay: p.panel,
+            shadow: p.scrim,
+        },
+    );
     c.input = p.line_strong;
     c.ring = p.accent_line;
-    c.caret = p.accent;
-    c.selection = alpha(p.accent, 0.3);
-    c.popover = p.panel;
-    c.popover_foreground = p.text;
-    c.accent = p.hover;
-    c.accent_foreground = p.text;
     c.primary = fill(p.accent, p.accent_bright, p.accent, p.accent_ink);
-    c.secondary = fill(p.raised, p.hover, p.pressed, p.text);
     c.danger = fill(
         p.danger,
         mix(p.danger, Color32::WHITE, 0.1),
@@ -104,20 +98,14 @@ fn colours(p: &Palette) -> Colors {
     c.success = fill(p.ok, p.ok, p.ok, Color32::WHITE);
     c.warning = fill(p.hot, p.hot, p.hot, Color32::WHITE);
     c.info = fill(p.info, p.info, p.info, Color32::WHITE);
-    c.muted = p.raised;
-    c.muted_foreground = p.muted;
-    c.progress_bar = p.accent;
-    c.slider_bar = p.accent;
-    c.slider_thumb = p.text_soft;
-    c.switch = p.raised;
-    c.switch_thumb = Color32::WHITE;
-    c.tab_bar_segmented = p.bg_deep;
-    c.tab_active = if p.dark { p.hover } else { p.panel };
-    c.tab_foreground = p.muted;
-    c.tab_active_foreground = p.text;
-    c.group_box = p.panel;
-    c.list_hover = p.hover;
-    c.list_active = p.hover;
+    c.controls.slider_thumb = p.text_soft;
+    c.controls.switch = p.raised;
+    c.tab.bar_segmented = p.bg_deep;
+    c.tab.active = if p.dark { p.hover } else { p.panel };
+    c.tab.foreground = p.muted;
+    c.tab.active_foreground = p.text;
+    c.group_box.background = p.panel;
+    c.list.active = p.hover;
     c
 }
 
@@ -136,11 +124,11 @@ pub enum Push {
 
 impl ButtonStyle for Push {
     fn paint(&self, ui: &Ui, button: &ButtonConfiguration<'_>) {
-        let theme = fastframe_ui::theme(ui.ctx());
+        let theme = fastframe_ui::tokens(ui.ctx());
         let p = if theme.dark { &DARK } else { &LIGHT };
         let radius = button.corner_radius;
         let s = button.state;
-        let live = s.enabled && !s.loading;
+        let live = s.enabled && !button.loading;
         let painter = button.painter();
         let corners = button.corners(radius);
         let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
@@ -225,7 +213,7 @@ impl ButtonStyle for Push {
         } else {
             Weight::SemiBold
         };
-        super::font(theme.shape.controls.text_size(size), weight)
+        super::font(theme.shape.controls.text_sizes[size], weight)
     }
 
     fn seamless_split(&self) -> bool {
@@ -309,7 +297,7 @@ const WELL: f32 = 9.0;
 
 impl AlertStyle for Banner {
     fn layout(&self, ui: &Ui, _tint: Option<Tint>, _size: Size) -> AlertLayout {
-        let p = if fastframe_ui::theme(ui.ctx()).dark {
+        let p = if fastframe_ui::tokens(ui.ctx()).dark {
             &DARK
         } else {
             &LIGHT
@@ -329,7 +317,7 @@ impl AlertStyle for Banner {
     }
 
     fn paint(&self, ui: &Ui, alert: &AlertConfiguration<'_>) {
-        let theme = fastframe_ui::theme(ui.ctx());
+        let theme = fastframe_ui::tokens(ui.ctx());
         let p = if theme.dark { &DARK } else { &LIGHT };
         let (ink, soft) = mood(p, alert.tint);
         let well = alert.icon_rect.expand(WELL);

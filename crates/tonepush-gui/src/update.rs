@@ -653,6 +653,8 @@ impl Updates {
                         .wrap(),
                     );
                 }
+                // A state a later fastframe adds draws nothing here.
+                _ => {}
             },
         }
     }

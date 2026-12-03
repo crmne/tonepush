@@ -216,10 +216,7 @@ impl<'a> Button<'a> {
             } else {
                 text_soft()
             };
-            let padding = fastframe_ui::theme(ui.ctx())
-                .shape
-                .controls
-                .padding(size.fastframe());
+            let padding = fastframe_ui::tokens(ui.ctx()).shape.controls.paddings[size.fastframe()];
             let centre = Pos2::new(
                 response.rect.right() - padding - TRAILING / 2.0 + 3.0,
                 response.rect.center().y,
@@ -1188,7 +1185,11 @@ pub fn menu_header(ui: &mut MenuUi<'_>, title: &str, aside: Option<&str>) {
     ui.separator();
 }
 
-fn menu_row<'a>(icon: Option<Icon>, text_: &str, hint: Option<&str>) -> fastframe_ui::MenuItem<'a> {
+fn menu_row<'a>(
+    icon: Option<Icon>,
+    text_: &'a str,
+    hint: Option<impl Into<std::borrow::Cow<'a, str>>>,
+) -> fastframe_ui::MenuItem<'a> {
     let mut item = fastframe_ui::MenuItem::new(text_);
     if let Some(icon) = icon {
         item = item.icon(image(icon));
@@ -1202,13 +1203,11 @@ fn menu_row<'a>(icon: Option<Icon>, text_: &str, hint: Option<&str>) -> fastfram
 /// One row: an icon, the label, and a right-aligned hint.
 /// A row whose hint is its keys, drawn on a keycap. fastframe-ui draws a
 /// row's shortcut on one keycap, so several keys share it: "Ctrl+Enter".
-fn keyed_row<'a>(icon: Option<Icon>, text_: &str, keys: &[&str]) -> fastframe_ui::MenuItem<'a> {
-    let keys = keys.join("+");
-    let item = menu_row(icon, text_, (!keys.is_empty()).then_some(keys.as_str()));
+fn keyed_row<'a>(icon: Option<Icon>, text_: &'a str, keys: &[&str]) -> fastframe_ui::MenuItem<'a> {
     if keys.is_empty() {
-        item
+        menu_row(icon, text_, None::<&str>)
     } else {
-        item.keycap()
+        menu_row(icon, text_, Some(keys.join("+"))).keycap()
     }
 }
 
@@ -1223,7 +1222,7 @@ pub fn menu_item(
 
 /// The last row of a menu, in red: the destructive action.
 pub fn menu_danger(ui: &mut MenuUi<'_>, icon: Icon, text_: &str) -> Response {
-    ui.add(menu_row(Some(icon), text_, None).destructive())
+    ui.add(menu_row(Some(icon), text_, None::<&str>).destructive())
 }
 
 /// The destructive row with its shortcut at its right.
@@ -1261,7 +1260,7 @@ pub fn menu_submenu<R>(
     text_: &str,
     content: impl FnOnce(&mut MenuUi<'_>) -> R,
 ) -> Option<R> {
-    ui.submenu(menu_row(Some(icon), text_, None), content).inner
+    ui.submenu(menu_row(Some(icon), text_, None::<&str>), content).inner
 }
 
 /// A row's right-click menu that the keyboard opens too (Shift F10):
