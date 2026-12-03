@@ -1183,7 +1183,7 @@ dependencies = [
 [[package]]
 name = "fastframe-dirs"
 version = "0.18.0"
-source = "git+https://github.com/crmne/fastframe?rev=49d25071bb64dfd57cb6eefc4bb808cccda5a1f0#49d25071bb64dfd57cb6eefc4bb808cccda5a1f0"
+source = "git+https://github.com/crmne/fastframe?rev=52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec#52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec"
 dependencies = [
  "directories",
 ]
@@ -1191,7 +1191,7 @@ dependencies = [
 [[package]]
 name = "fastframe-emoji"
 version = "0.18.0"
-source = "git+https://github.com/crmne/fastframe?rev=49d25071bb64dfd57cb6eefc4bb808cccda5a1f0#49d25071bb64dfd57cb6eefc4bb808cccda5a1f0"
+source = "git+https://github.com/crmne/fastframe?rev=52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec#52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec"
 dependencies = [
  "egui",
  "fastframe-fonts",
@@ -1210,7 +1210,7 @@ dependencies = [
 [[package]]
 name = "fastframe-fonts"
 version = "0.18.0"
-source = "git+https://github.com/crmne/fastframe?rev=49d25071bb64dfd57cb6eefc4bb808cccda5a1f0#49d25071bb64dfd57cb6eefc4bb808cccda5a1f0"
+source = "git+https://github.com/crmne/fastframe?rev=52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec#52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec"
 dependencies = [
  "directories",
  "egui",
@@ -1223,7 +1223,7 @@ dependencies = [
 [[package]]
 name = "fastframe-scroll"
 version = "0.18.0"
-source = "git+https://github.com/crmne/fastframe?rev=49d25071bb64dfd57cb6eefc4bb808cccda5a1f0#49d25071bb64dfd57cb6eefc4bb808cccda5a1f0"
+source = "git+https://github.com/crmne/fastframe?rev=52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec#52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec"
 dependencies = [
  "egui",
  "windows-sys 0.61.2",
@@ -1232,7 +1232,7 @@ dependencies = [
 [[package]]
 name = "fastframe-text"
 version = "0.18.0"
-source = "git+https://github.com/crmne/fastframe?rev=49d25071bb64dfd57cb6eefc4bb808cccda5a1f0#49d25071bb64dfd57cb6eefc4bb808cccda5a1f0"
+source = "git+https://github.com/crmne/fastframe?rev=52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec#52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec"
 dependencies = [
  "egui",
  "zbus",
@@ -1241,7 +1241,7 @@ dependencies = [
 [[package]]
 name = "fastframe-ui"
 version = "0.18.0"
-source = "git+https://github.com/crmne/fastframe?rev=49d25071bb64dfd57cb6eefc4bb808cccda5a1f0#49d25071bb64dfd57cb6eefc4bb808cccda5a1f0"
+source = "git+https://github.com/crmne/fastframe?rev=52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec#52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec"
 dependencies = [
  "egui",
  "egui_table",
@@ -1255,7 +1255,7 @@ dependencies = [
 [[package]]
 name = "fastframe-update"
 version = "0.18.0"
-source = "git+https://github.com/crmne/fastframe?rev=49d25071bb64dfd57cb6eefc4bb808cccda5a1f0#49d25071bb64dfd57cb6eefc4bb808cccda5a1f0"
+source = "git+https://github.com/crmne/fastframe?rev=52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec#52d524ee0e12c10f3fe691cb2d4ca2a5b44c90ec"
 dependencies = [
  "anyhow",
  "fastframe-dirs",

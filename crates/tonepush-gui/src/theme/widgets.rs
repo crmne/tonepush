@@ -565,20 +565,7 @@ impl<'a> Chip<'a> {
                 x += 11.0;
             }
             if self.spinner {
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_millis(33));
-                let turn = std::f32::consts::TAU;
-                let start = (ui.input(|input| input.time) as f32 * turn) % turn;
-                let centre = Pos2::new(x + 6.0, y);
-                painter.circle_stroke(centre, 4.5, Stroke::new(1.5, alpha(ink, 0.25)));
-                paint::arc(
-                    painter,
-                    centre,
-                    4.5,
-                    start,
-                    std::f32::consts::PI * 1.2,
-                    Stroke::new(1.5, ink),
-                );
+                paint::spinner(ui, Pos2::new(x + 6.0, y), 4.5, ink);
                 x += 17.0;
             } else if let Some(icon) = self.icon {
                 paint_icon(ui, icon, Pos2::new(x + 6.0, y), 12.0, ink);

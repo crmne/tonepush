@@ -246,6 +246,20 @@ pub fn dashed_circle(
 }
 
 /// An arc from `start` sweeping `sweep` radians, with round caps.
+/// A busy spinner centred on `centre`, as wide as a ring of `radius` drawn
+/// with a 1.5-point line: fastframe-ui's stepped spinner (one lit spoke with
+/// a fading trail, a step a tenth of a second, like macOS's), which asks for
+/// its next frame only while it shows and holds still while the window is in
+/// the background or motion is reduced.
+pub fn spinner(ui: &egui::Ui, centre: Pos2, radius: f32, colour: Color32) {
+    // The glyph's spokes reach 11/24 of its side, round ends included.
+    let side = (radius + 0.75) * 2.0 * 24.0 / 22.0;
+    fastframe_ui::Progress::new()
+        .style(&fastframe_ui::progress_styles::Circular)
+        .color(colour)
+        .paint_at(ui, Rect::from_center_size(centre, Vec2::splat(side)));
+}
+
 pub fn arc(painter: &Painter, centre: Pos2, radius: f32, start: f32, sweep: f32, stroke: Stroke) {
     if sweep.abs() <= f32::EPSILON {
         return;

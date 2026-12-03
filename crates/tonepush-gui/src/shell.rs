@@ -928,25 +928,10 @@ pub(crate) fn paint_hearing_rule(ui: &Ui, board: Rect) {
     );
 }
 
-/// A small amber spinner. Repaints are paced, not continuous.
+/// A small amber spinner: fastframe-ui's stepped one, ten steps a second
+/// while it shows, nothing while it does not.
 pub(crate) fn spin(ui: &Ui, centre: Pos2, radius: f32) {
-    ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(33));
-    let turn = std::f32::consts::TAU;
-    let start = (ui.input(|input| input.time) as f32 * turn) % turn;
-    ui.painter().circle_stroke(
-        centre,
-        radius,
-        Stroke::new(1.6, theme::alpha(theme::accent(), 0.2)),
-    );
-    theme::paint::arc(
-        ui.painter(),
-        centre,
-        radius,
-        start,
-        std::f32::consts::PI * 1.2,
-        Stroke::new(1.6, theme::accent()),
-    );
+    theme::paint::spinner(ui, centre, radius, theme::accent());
 }
 
 /// A thin vertical rule between groups in a row of controls.

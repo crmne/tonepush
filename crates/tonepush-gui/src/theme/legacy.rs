@@ -11,35 +11,15 @@ pub fn rgb((r, g, b): (u8, u8, u8)) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-/// An animated busy indicator paced independently of the graphics driver.
-///
-/// egui's stock spinner requests an immediate frame. That normally relies on
-/// vsync to cap the loop, but EGL drivers are allowed to ignore the requested
-/// swap interval; on those machines one visible spinner consumes a whole CPU
-/// core. Thirty frames per second is smooth for this small indicator and keeps
-/// the rest of the interface responsive without busy-rendering.
+/// A busy indicator: fastframe-ui's stepped spinner, which asks for a frame
+/// only when its lit spoke moves on (ten a second) and only while it shows.
 pub fn spinner(ui: &mut Ui) -> Response {
     let size = ui.spacing().interact_size.y;
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     response.widget_info(|| egui::WidgetInfo::new(egui::Role::ProgressIndicator));
-
     if ui.is_rect_visible(rect) {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(33));
-        let radius = size / 2.0 - 2.0;
-        let start = ui.input(|input| input.time) * std::f64::consts::TAU;
-        let sweep = 240_f64.to_radians();
-        let points = (0..16)
-            .map(|i| {
-                let angle = start + sweep * f64::from(i) / 15.0;
-                let (sin, cos) = angle.sin_cos();
-                rect.center() + radius * egui::vec2(cos as f32, sin as f32)
-            })
-            .collect();
-        ui.painter()
-            .add(egui::Shape::line(points, Stroke::new(2.0, accent())));
+        paint::spinner(ui, rect.center(), size / 2.0 - 2.0, accent());
     }
-
     response
 }
 
@@ -124,9 +104,10 @@ pub fn place_enabled(ui: &mut Ui, icon: Icon, state: Sync, enabled: bool) -> Res
     let tint = match state {
         Sync::Differs => accent(),
         Sync::Working => {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(33));
-            let pulse = ui.input(|input| (input.time * 5.0).sin() as f32 * 0.18 + 0.82);
+            // A continuous pulse, on fastframe-ui's 30-a-second grid; still
+            // in the background and under reduced motion.
+            let pulse = fastframe_ui::motion::indicator_time(ui, fastframe_ui::motion::SMOOTH_FPS)
+                .map_or(1.0, |time| (time * 5.0).sin() as f32 * 0.18 + 0.82);
             accent().gamma_multiply(pulse)
         }
         Sync::Same => text(),

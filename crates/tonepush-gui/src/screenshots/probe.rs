@@ -336,3 +336,58 @@ fn library() {
     }
     eprintln!("PROBE library rss end {} MiB", rss_kib() / 1024);
 }
+
+/// Frames a busy scene asks for on its own: two seconds of a window at
+/// 60 Hz that draws only when the last frame asked, counted as eframe would
+/// wake, with what each woken frame costs.
+#[test]
+#[ignore = "measures frame times; run alone in release"]
+fn busy() {
+    scratch_env();
+    let names = env_or(
+        "PROBE_SCENES",
+        "hx-connect-backup,pro-connect-check,pro-firmware-writing,pro-firmware-restart",
+    );
+    let dt = 1.0 / 60.0;
+    for name in names.split(',') {
+        let scene = Scene::ALL
+            .into_iter()
+            .find(|scene| scene.name() == name.trim())
+            .expect("a scene");
+        for appearance in appearances() {
+            let mut harness = harness(scene, appearance);
+            for _ in 0..30 {
+                harness.step();
+            }
+            let theme_name = appearance.label().to_ascii_lowercase();
+            let (mut woken, mut cpu) = (0usize, Vec::new());
+            let mut next = 0.0f64;
+            for step in 0..120 {
+                let now = f64::from(step) * dt;
+                let start = cpu_ns();
+                harness.step();
+                let spent = (cpu_ns() - start) as f64 / 1000.0;
+                if now + 1e-9 < next {
+                    continue;
+                }
+                let delay = harness
+                    .output()
+                    .viewport_output
+                    .get(&egui::ViewportId::ROOT)
+                    .map_or(Duration::MAX, |viewport| viewport.repaint_delay);
+                woken += 1;
+                cpu.push(spent);
+                next = if delay == Duration::MAX {
+                    f64::INFINITY
+                } else {
+                    now + delay.as_secs_f64().max(dt)
+                };
+            }
+            let (median, p95, _) = stats(&mut cpu);
+            eprintln!(
+                "PROBE busy {name} {theme_name}: {:.1} frames a second, cpu median {median:.0}us p95 {p95:.0}us",
+                woken as f64 / (120.0 * dt)
+            );
+        }
+    }
+}
