@@ -122,6 +122,13 @@ struct SetlistTone {
     firmware: String,
 }
 
+/// The hashes and names of what the HX pedal holds, gathered once for a
+/// table of tones rather than searched again for every row.
+struct PedalHoldings {
+    hashes: std::collections::HashSet<String>,
+    names: std::collections::HashSet<String>,
+}
+
 /// What one stored tone says about itself, read from its document once when
 /// the library is read: its name, a one-line reading of its chain, the chain
 /// as colours, which pedal it was made for and on which firmware.
@@ -684,6 +691,12 @@ pub struct App {
     /// Each library tone's publishable-artifact hash, worked out once. Reading
     /// and hashing a large library is nothing once and too much every frame.
     portable_hashes: std::collections::HashMap<String, String>,
+    /// What each stored document says (its name, chain, pedal and firmware),
+    /// by hash and palette. A hash names bytes that never change, so a
+    /// library refresh reads only the documents it has not read before; the
+    /// palette is part of the key because a chain is kept in its colours.
+    /// Cleared when HX Edit's catalog, which names the blocks, changes.
+    tone_facts: std::collections::HashMap<(String, bool), ToneFacts>,
 }
 
 /// The global settings the EQ panel drives, by the object id the device holds
@@ -1226,22 +1239,38 @@ impl App {
         firmware: &str,
         pro: bool,
     ) -> Option<String> {
-        let pedal = self.pedal()?;
+        Self::refusal_hint_for(self.pedal().as_ref()?, marker, firmware, pro)
+    }
+
+    /// [`App::refusal_hint`] for a pedal already worked out.
+    fn refusal_hint_for(
+        pedal: &devices::Pedal,
+        marker: Option<&devices::Marker>,
+        firmware: &str,
+        pro: bool,
+    ) -> Option<String> {
         match marker {
-            Some(marker) => match devices::verdict(&pedal, marker, firmware) {
+            Some(marker) => match devices::verdict(pedal, marker, firmware) {
                 devices::Verdict::Refused(refusal) => {
-                    Some(devices::refusal_hint(&refusal, marker, &pedal))
+                    Some(devices::refusal_hint(&refusal, marker, pedal))
                 }
                 _ => None,
             },
-            None => (!Self::plays_on(&pedal, None, "", pro))
+            None => (!Self::plays_on(pedal, None, "", pro))
                 .then(|| format!("The {} cannot play this tone", pedal.name)),
         }
     }
 
     /// How a library or TonePush row reads against the pedal connected.
     fn fit(&self, entry: &LibEntry, compact: bool) -> Fit {
-        let why = self.refusal_hint(entry.marker.as_ref(), &entry.firmware, entry.pro);
+        Self::fit_for(self.pedal().as_ref(), entry, compact)
+    }
+
+    /// [`App::fit`] for a pedal already worked out, or none.
+    fn fit_for(pedal: Option<&devices::Pedal>, entry: &LibEntry, compact: bool) -> Fit {
+        let why = pedal.and_then(|pedal| {
+            Self::refusal_hint_for(pedal, entry.marker.as_ref(), &entry.firmware, entry.pro)
+        });
         Fit {
             plays: why.is_none(),
             why: why.unwrap_or_default(),
@@ -1555,6 +1584,7 @@ impl App {
             cloud_check: None,
             cloud_files: None,
             portable_hashes: std::collections::HashMap::new(),
+            tone_facts: std::collections::HashMap::new(),
         };
         // The library is on screen from the first frame, so it is read before
         // the first frame rather than when something happens to refresh it.
@@ -3489,7 +3519,29 @@ impl App {
 
     /// The same question from the library's side: is this tone on the pedal?
     fn tone_sync(&self, hash: &str, name: &str) -> theme::Sync {
-        if !self.tone_kind_compatible(hash) {
+        let compatible = self.tone_kind_compatible(hash);
+        self.tone_sync_in(&self.pedal_holdings(), compatible, hash, name)
+    }
+
+    /// What the HX pedal holds, as hashes and names, for answering
+    /// [`App::tone_sync`] for many tones at once.
+    fn pedal_holdings(&self) -> PedalHoldings {
+        PedalHoldings {
+            hashes: self.mirror.values().cloned().collect(),
+            names: self.presets.iter().cloned().collect(),
+        }
+    }
+
+    /// [`App::tone_sync`] against holdings gathered once, for a tone whose
+    /// kind was already checked against the pedal.
+    fn tone_sync_in(
+        &self,
+        holdings: &PedalHoldings,
+        compatible: bool,
+        hash: &str,
+        name: &str,
+    ) -> theme::Sync {
+        if !compatible {
             return theme::Sync::Unknown;
         }
         if self.pro_active() {
@@ -3498,10 +3550,10 @@ impl App {
         if self.mirror.is_empty() {
             return theme::Sync::Unknown;
         }
-        if self.mirror.values().any(|h| h == hash) {
+        if holdings.hashes.contains(hash) {
             return theme::Sync::Same;
         }
-        if self.presets.iter().any(|n| n == name) {
+        if holdings.names.contains(name) {
             theme::Sync::Differs
         } else {
             theme::Sync::Absent
@@ -3555,7 +3607,7 @@ impl App {
             let held = library::holds(&hash);
             let meta = metadata.get(&hash).cloned().unwrap_or_default();
             let fact = if held {
-                self.library_facts(&hash).with_record(&meta)
+                self.known_facts(&hash).with_record(&meta)
             } else {
                 ToneFacts::default()
             };
@@ -3576,7 +3628,7 @@ impl App {
             let fact = facts
                 .get(&entry.hash)
                 .cloned()
-                .unwrap_or_else(|| self.library_facts(&entry.hash).with_record(&entry.meta));
+                .unwrap_or_else(|| self.known_facts(&entry.hash).with_record(&entry.meta));
             let pro = library::kind(&entry.hash).as_deref() == Some("vxpreset");
             // The recorded name wins: it is what the pedal shows, colon and
             // all, where a name read back off the document may not be.
@@ -3721,6 +3773,17 @@ impl App {
 
     /// The tone name and a one-line chain reading for a stored tone, read
     /// through the same codec the preview uses.
+    /// [`App::library_facts`], read once per document and palette.
+    fn known_facts(&mut self, hash: &str) -> ToneFacts {
+        let key = (hash.to_owned(), theme::is_dark());
+        if let Some(facts) = self.tone_facts.get(&key) {
+            return facts.clone();
+        }
+        let facts = self.library_facts(hash);
+        self.tone_facts.insert(key, facts.clone());
+        facts
+    }
+
     fn library_facts(&self, hash: &str) -> ToneFacts {
         let fallback = ToneFacts {
             name: library::short(hash).to_owned(),
@@ -4962,6 +5025,10 @@ impl App {
             click_plays: true,
             ..Default::default()
         };
+        // Asked once for the table, not once a row.
+        let holdings = self.pedal_holdings();
+        let online = self.pedal_online();
+        let pedal = self.pedal();
         for &i in &rows {
             // Both answers are worked out before the row is borrowed: asking
             // the site caches what it learns, so it needs the app mutably, and
@@ -4970,8 +5037,9 @@ impl App {
                 let entry = &self.lib_entries[i];
                 (entry.hash.clone(), entry.name.clone())
             };
-            let state = self.tone_sync(&hash, &name);
-            let can_send = self.pedal_online() && self.tone_kind_compatible(&hash);
+            let compatible = self.tone_kind_compatible(&hash);
+            let state = self.tone_sync_in(&holdings, compatible, &hash, &name);
+            let can_send = online && compatible;
             let cloud = if self
                 .publishing
                 .as_ref()
@@ -4981,7 +5049,7 @@ impl App {
             } else {
                 self.cloud_sync(&hash)
             };
-            let fit = self.fit(&self.lib_entries[i], tier == theme::Tier::S);
+            let fit = Self::fit_for(pedal.as_ref(), &self.lib_entries[i], tier == theme::Tier::S);
             let can_send = can_send && fit.plays;
             let heard = (self.heard_hash() == Some(hash.as_str())).then(|| self.heard_loading());
             let entry = &self.lib_entries[i];
@@ -6567,6 +6635,7 @@ impl App {
             Ok(Ok(count)) => {
                 self.extracting = None;
                 self.catalog = Catalog::load().ok();
+                self.tone_facts.clear();
                 self.onboarding_status = if self.catalog.is_some() {
                     self.note(format!("extracted {count} resource files"));
                     None

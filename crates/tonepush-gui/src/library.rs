@@ -224,8 +224,21 @@ pub fn holds(hash: &str) -> bool {
 }
 
 /// What kind of document an object is: the extension it was stored under.
+///
+/// Answered from where the store remembers the object, without asking the
+/// disk: the library table asks it for every row on every frame. A file
+/// removed behind the store's back still answers its kind here, and reading
+/// it then fails as it would have.
 pub fn kind(hash: &str) -> Option<String> {
-    object_path(hash)?
+    let dir = objects_dir()?;
+    let mut places = PLACES.lock().unwrap_or_else(|e| e.into_inner());
+    if places.as_ref().is_none_or(|(known, _)| *known != dir) {
+        *places = Some((dir, rescan()));
+    }
+    places
+        .as_ref()?
+        .1
+        .get(hash)?
         .extension()
         .and_then(|e| e.to_str())
         .map(str::to_owned)
