@@ -231,6 +231,19 @@ fn library() {
         started.elapsed().as_secs_f64()
     );
 
+    // The portable copies, which a worker writes off the UI thread, timed
+    // apart and written first, so App::new below is what is left on it.
+    if let Ok(catalog) = hx_catalog::Catalog::load() {
+        let (c, w) = (cpu_ns(), Instant::now());
+        let done = crate::write_portable(&catalog);
+        eprintln!(
+            "PROBE library portable copies, off the UI thread: cpu {:.1}ms wall {:.1}ms, {} written",
+            (cpu_ns() - c) as f64 / 1e6,
+            w.elapsed().as_secs_f64() * 1e3,
+            done.written
+        );
+    }
+
     let rss_before = rss_kib();
     // The app as it starts: the window's context, channels that lead
     // nowhere, and App::new reading the library and HX Edit's catalog.
