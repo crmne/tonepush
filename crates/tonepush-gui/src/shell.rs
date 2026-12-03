@@ -1597,8 +1597,34 @@ pub(crate) fn device_card_menu() -> egui::Id {
     egui::Id::unique("tonepush-device-card-menu").with("popup")
 }
 
+thread_local! {
+    /// Whether a label that depends on what day it is was made since the
+    /// last [`take_day_shown`].
+    static DAY_SHOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether a frame showed a label that says "today" or not: one that reads
+/// differently after midnight, so the window has to be woken then.
+pub(crate) fn take_day_shown() -> bool {
+    DAY_SHOWN.with(std::cell::Cell::take)
+}
+
+/// How long from `now` to the next local midnight, when the labels
+/// [`clock`] makes change.
+pub(crate) fn until_midnight(now: &jiff::Zoned) -> Option<std::time::Duration> {
+    let midnight = now
+        .date()
+        .tomorrow()
+        .ok()?
+        .to_zoned(now.time_zone().clone())
+        .ok()?;
+    let span = now.timestamp().duration_until(midnight.timestamp());
+    std::time::Duration::try_from(span).ok()
+}
+
 /// "14:02" when it was today, "4 Oct" before; and whether it was today.
 pub(crate) fn clock(time: std::time::SystemTime) -> Option<(String, bool)> {
+    DAY_SHOWN.with(|shown| shown.set(true));
     let stamp = jiff::Timestamp::try_from(time).ok()?;
     let zone = jiff::tz::TimeZone::system();
     let then = stamp.to_zoned(zone.clone());

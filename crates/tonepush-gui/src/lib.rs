@@ -784,6 +784,9 @@ pub struct App {
     /// tones were kept since it started.
     portable_writer: Option<std::sync::mpsc::Receiver<PortableWritten>>,
     portable_again: bool,
+    /// The next local midnight, while a label that says "today" (or a day)
+    /// is on screen: it reads differently after, so the window wakes then.
+    midnight: Option<std::time::Instant>,
 }
 
 /// The global settings the EQ panel drives, by the object id the device holds
@@ -1679,6 +1682,7 @@ impl App {
             lib_order_cache: None,
             portable_writer: None,
             portable_again: false,
+            midnight: None,
         };
         // The library is on screen from the first frame, so it is read before
         // the first frame rather than when something happens to refresh it.
@@ -2267,6 +2271,15 @@ impl eframe::App for App {
         self.scrolling.apply(ui.ctx());
         self.draw(ui);
         session::set_activity_shown(ui.ctx(), std::mem::take(&mut self.activity_drawn));
+        self.midnight = shell::take_day_shown()
+            .then(|| shell::until_midnight(&jiff::Zoned::now()))
+            .flatten()
+            .map(|wait| std::time::Instant::now() + wait);
+        if let Some(midnight) = self.midnight {
+            ui.ctx().request_repaint_after(
+                midnight.saturating_duration_since(std::time::Instant::now()),
+            );
+        }
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -3939,6 +3952,7 @@ impl App {
                 .map(|since| since + Duration::from_millis(BUSY_AFTER_MS)),
             self.wrote.as_ref().map(|(_, at)| *at + put::wrote_for()),
             self.updates.next_check(),
+            self.midnight,
         ]
         .into_iter()
         .flatten()
@@ -8191,6 +8205,47 @@ mod tests {
         app.wrote = Some(("Wrote Glass Clean to 05B".into(), now));
         let gone = app.next_wake().expect("the note goes away");
         assert!(gone >= now + put::wrote_for() - Duration::from_millis(1));
+
+        app.wrote = None;
+        app.midnight = Some(now + Duration::from_secs(3600));
+        assert_eq!(
+            app.next_wake(),
+            app.midnight,
+            "a day label changes at midnight"
+        );
+    }
+
+    /// A label that says what day it is asks for one frame, at the next
+    /// local midnight, and only while one is shown.
+    #[test]
+    fn a_day_label_wakes_the_window_at_midnight() {
+        let _ = shell::take_day_shown();
+        assert!(
+            !shell::take_day_shown(),
+            "nothing shown, nothing to wake for"
+        );
+        let _ = shell::clock(std::time::SystemTime::now());
+        assert!(shell::take_day_shown());
+        assert!(!shell::take_day_shown(), "asked once a frame");
+
+        let zone = jiff::tz::TimeZone::get("Europe/Berlin").unwrap();
+        let evening = jiff::civil::date(2026, 12, 3)
+            .at(23, 30, 0, 0)
+            .to_zoned(zone.clone())
+            .unwrap();
+        assert_eq!(
+            shell::until_midnight(&evening),
+            Some(Duration::from_secs(30 * 60))
+        );
+        // Clocks go back on the last Sunday of October: that day is 25 hours.
+        let early = jiff::civil::date(2026, 10, 25)
+            .at(0, 0, 0, 0)
+            .to_zoned(zone)
+            .unwrap();
+        assert_eq!(
+            shell::until_midnight(&early),
+            Some(Duration::from_secs(25 * 3600))
+        );
     }
 
     /// An app with channels that go nowhere, for testing state handling.
