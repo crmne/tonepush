@@ -5,17 +5,19 @@
 //! one library with two views of itself, and two tables that behaved
 //! differently would say otherwise.
 //!
-//! Rows are virtualised, so a library of a few thousand tones lays out only the
-//! twenty you can see, and the first columns are sticky, so scrolling sideways
-//! never takes the name away from the row it belongs to. That is what
-//! `egui_extras::TableBuilder` could not do: it builds every row every frame.
+//! fastframe-ui's [`Table`](fastframe_ui::Table) draws it, through
+//! TonePush's own table style: rows are virtualised, so a library of a few
+//! thousand tones lays out only the twenty you can see, and the first columns
+//! are fixed, so scrolling sideways never takes the name away from the row it
+//! belongs to. The selection, the sort and the cell being typed into stay
+//! TonePush's: the table reports clicks and leaves the keys to the app.
 //!
 //! The cells are prepared as plain values before the table draws. Reading them
 //! costs a few short strings per row and it buys the whole thing being a value:
 //! sorting, selection and editing all happen on data rather than inside a
 //! drawing closure, where borrowing the app twice is a fight.
 //!
-//! It is drawn as the 2026-10-01 redesign draws a table: 36-point rows with a
+//! It is drawn as the 2026-10-01 redesign draws a table: 34-point rows with a
 //! hairline between them and no stripes, a 32-point header of captions, the
 //! selection a neutral fill, and the sorted column named in the ink of the
 //! rows rather than in amber, which is kept for the next action.
@@ -27,10 +29,6 @@ use crate::theme::{self, Icon};
 
 /// How far a cell's contents sit from its column's left edge.
 const PADDING: f32 = 8.0;
-
-/// How tall one row is. Public because a caller that has to bound the table's
-/// height has to know what a row costs.
-pub const ROW_HEIGHT: f32 = 36.0;
 
 /// How tall the header is.
 pub const HEADER_HEIGHT: f32 = 32.0;
@@ -182,8 +180,6 @@ pub struct Grid {
     /// The rest of the sentence after [`Self::nothing_icon`], allowing the
     /// actual glyph to sit where its name would otherwise have to be.
     pub nothing_after_icon: &'static str,
-    /// How tall a row is. Zero means [`ROW_HEIGHT`].
-    pub row_height: f32,
     /// How tall the header is. Zero means [`HEADER_HEIGHT`].
     pub header_height: f32,
     /// Scroll this row into view, by its place among the rows drawn: a row
@@ -346,8 +342,13 @@ fn show_filling<'a>(ui: &mut Ui, id: &str, grid: &'a mut Grid, fill: Option<Fill
         };
     }
 
-    let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
     let available = ui.available_width();
+    let left = ui.cursor().left();
+    let headers = header_height(grid);
+    let rows_height = grid.rows.len() as f32 * row_height(ui);
+    // The rows overflow when they and the header are taller than the room:
+    // fastframe-ui then keeps the scrollbar's track clear of the columns.
+    let overflows = headers + rows_height > ui.available_height() + 0.5;
     // Every column is widened by its own padding below, so the filling column
     // has to give that room back for every one of them - including its own.
     // Counting only the fixed widths made the columns add up to wider than the
@@ -359,74 +360,171 @@ fn show_filling<'a>(ui: &mut Ui, id: &str, grid: &'a mut Grid, fill: Option<Fill
         .map(|c| c.width)
         .sum::<f32>()
         + PADDING * grid.columns.len() as f32;
-    let columns: Vec<egui_table::Column> = grid
+    // The margin is for the scrollbar down the right, as far as the egui
+    // scrollbar the table used to have stood in: the table keeps the same
+    // room clear while the rows overflow.
+    let margin = SCROLLBAR_GAP;
+    let columns: Vec<fastframe_ui::Column<'static>> = grid
         .columns
         .iter()
-        .map(|c| {
-            // The margin is for the scrollbar the table draws down its right,
-            // which takes width the columns cannot have.
-            let width = if c.fills {
-                (available - fixed - 12.0).max(90.0)
-            } else {
-                c.width
-            };
-            // The width asked for is a floor, not a suggestion. egui_table
-            // sizes a column to its widest cell on the first frame, and a cell
-            // that truncates rather than wraps reports almost no width at all,
-            // so left to itself every column collapses to a few pixels and the
-            // headers read "Nar Cha Ger". A floor costs the ability to drag a
-            // column narrower than its default, which nobody has ever wanted.
-            let width = width + PADDING;
-            egui_table::Column::new(width)
-                .range(width..=drag_ceiling(width))
+        .enumerate()
+        .map(|(i, c)| {
+            // The width asked for is a floor, not a suggestion: a column
+            // that could be dragged narrower than its default would cut
+            // its header short, and nobody has ever wanted that.
+            let width = fill_width(c, available, fixed, margin);
+            let column = fastframe_ui::Column::new(i.to_string(), c.title.clone())
+                .width(width)
+                .min_width(width)
+                .max_width(drag_ceiling(width))
                 .resizable(!c.fills)
+                .sortable();
+            if i < grid.sticky {
+                column.fixed()
+            } else {
+                column
+            }
         })
         .collect();
+    // What the table keeps between frames: the widths dragged and the
+    // order. The sort and the selection stay the caller's.
+    let state_id = ui.make_persistent_id(("tonepush-table", id));
+    let mut state: fastframe_ui::TableState = ui
+        .data_mut(|data| data.get_temp(state_id))
+        .unwrap_or_default();
+    // Where the columns end, as dragged: the rows' fills and lines stop
+    // there, as they always have.
+    let columns_right = left
+        + columns
+            .iter()
+            .zip(&grid.columns)
+            .map(|(column, c)| {
+                let width = fill_width(c, available, fixed, margin);
+                if c.fills {
+                    width
+                } else {
+                    state
+                        .widths
+                        .get(column.key())
+                        .map_or(width, |dragged| dragged.clamp(width, drag_ceiling(width)))
+                }
+            })
+            .sum::<f32>();
+    let (sorting, ascending) = grid.sort;
+    state.sort = Some(fastframe_ui::TableSort {
+        column: sorting.to_string(),
+        sort: if ascending {
+            fastframe_ui::ColumnSort::Ascending
+        } else {
+            fastframe_ui::ColumnSort::Descending
+        },
+    });
 
+    let style = PushTable {
+        right: columns_right,
+        table_right: left + available,
+        rows_height,
+        overflows,
+    };
+    let reveal = grid.reveal;
+    let near = grid.reveal_near;
+    let draggable = grid.draggable;
     let mut delegate = Delegate {
         grid,
         fill,
         did: Did::default(),
-        // Taken from the table's own name, so it is the same id next frame.
-        // See `Delegate::id`.
         id: ui.scope_id().with(id),
-        ctrl,
-        shift,
     };
-    // The lines between columns show only where a column is being resized:
-    // the design's table has none at rest.
-    let reveal = delegate.grid.reveal;
-    let near = delegate.grid.reveal_near;
-    let headers = header_height(delegate.grid);
-    ui.scope(|ui| {
-        ui.visuals_mut().widgets.noninteractive.bg_stroke = Stroke::NONE;
-        let mut table = egui_table::Table::new()
-            .id_salt(id)
-            .num_rows(delegate.grid.rows.len() as u64)
-            .columns(columns)
-            .num_sticky_cols(delegate.grid.sticky)
-            .headers([egui_table::HeaderRow::new(headers)]);
-        // Two rows above it, so it reads in its place in the list. Scrolling
-        // to rows alone also moves the table sideways, by however far the
-        // clip rect strays from the view, so the first column that scrolls is
-        // pinned to the left at the same time.
-        if let Some(row) = reveal {
-            let first = delegate.grid.sticky;
-            table = if near {
-                table.scroll_to_rows(row as u64..=row as u64, None)
-            } else {
-                table
-                    .scroll_to_rows(
-                        row.saturating_sub(2) as u64..=row as u64,
-                        Some(egui::Align::Min),
-                    )
-                    .scroll_to_columns(first..=first, Some(egui::Align::Min))
-            };
+    let mut table = fastframe_ui::Table::new(&mut state, &columns)
+        .id_salt(id)
+        .style(&style)
+        .bordered(false)
+        .fixed_cols_border(false)
+        .multi_select(true)
+        .app_selection(true)
+        .scrollbar_mode(fastframe_ui::ScrollbarMode::Always)
+        .scrollbar_gap(SCROLLBAR_GAP)
+        // As far short of the scrollbars as egui's floating bars kept the
+        // content they scrolled.
+        .scrollbar_inset(ui.spacing().scroll.allocated_width())
+        .sort_cycle(fastframe_ui::SortCycle::AscendingDescending)
+        .drag_rows(draggable)
+        .header_height(headers)
+        .max_height(ui.available_height());
+    // Two rows above it, so it reads in its place in the list; or, after a
+    // step with the arrow keys, no further than brings it into view.
+    if let Some(row) = reveal {
+        table = if near {
+            table.scroll_to_row(row, None)
+        } else {
+            table.scroll_to_rows(row.saturating_sub(2)..=row, Some(egui::Align::Min))
+        };
+    }
+    let shown = table.show(ui, &mut delegate);
+    let Delegate { grid, mut did, .. } = delegate;
+
+    if shown.sort_changed {
+        // A click on the column already sorting turns it around, which the
+        // caller does: the table only says which column was clicked.
+        did.sort = shown.header_clicked;
+    }
+    if let Some((row, pick)) = shown.picked {
+        let (ctrl, shift) = match pick {
+            fastframe_ui::Pick::Toggle => (true, false),
+            fastframe_ui::Pick::Range => (false, true),
+            _ => (false, false),
+        };
+        // A click on a row that is already selected, in a column that can
+        // be typed into, starts typing: the same gesture every file
+        // manager uses to rename. Nothing is lost, because the click could
+        // not have changed the selection anyway.
+        let col = shown.clicked_column;
+        let editable = col
+            .and_then(|col| grid.columns.get(col))
+            .is_some_and(|c| c.editable);
+        let playing = grid.playing.is_some_and(|(playing, _)| playing == row);
+        let quiet = !grid.click_plays || playing;
+        if editable && quiet && grid.selected == Some(row) && !ctrl && !shift {
+            did.edit = col.map(|col| (row, col));
+        } else {
+            did.clicked = Some((row, ctrl, shift));
         }
-        table.show(ui, &mut delegate);
-    });
-    delegate.did
+    }
+    if let Some(row) = shown.activated {
+        did.double_clicked = Some(row);
+    }
+    if let Some(row) = shown.secondary_clicked {
+        did.context = Some(row);
+    }
+
+    // The column chooser: a menu at the pointer, on a right-click on any
+    // header.
+    if !grid.column_choices.is_empty() {
+        let chooser = ui.scope_id().with((id, "columns"));
+        if shown.header_secondary_clicked.is_some() {
+            if let Some(at) = ui.input(|input| input.pointer.interact_pos()) {
+                fastframe_ui::Menu::open_at(ui.ctx(), chooser, at);
+            }
+        }
+        let choices = &grid.column_choices;
+        if let Some(Some(choice)) = theme::menu(200.0)
+            .id(chooser)
+            .show_context(&shown.response, |menu| column_menu(menu, choices))
+        {
+            did.column_visibility = Some(choice);
+        }
+    }
+
+    state.sort = None;
+    ui.data_mut(|data| data.insert_temp(state_id, state));
+    did
 }
+
+/// How much room the columns leave the scrollbar down the right, as the
+/// egui scrollbar they used to stand in did.
+const SCROLLBAR_GAP: f32 = 12.0;
+/// The gap fastframe keeps at each end of a scrollbar's thumb.
+const THUMB_INSET: f32 = 4.0;
 
 /// How wide a column may be dragged, given the width it starts at.
 ///
@@ -443,13 +541,20 @@ fn drag_ceiling(width: f32) -> f32 {
     width.max(800.0)
 }
 
-/// How tall this table's rows are: what it asked for, or the design's row.
-fn row_height(grid: &Grid) -> f32 {
-    if grid.row_height > 0.0 {
-        grid.row_height
+/// A column's width, padding included: its own, or for the one that fills,
+/// what the others and the scrollbar's margin leave.
+fn fill_width(column: &Column, available: f32, fixed: f32, margin: f32) -> f32 {
+    let width = if column.fills {
+        (available - fixed - margin).max(90.0)
     } else {
-        ROW_HEIGHT
-    }
+        column.width
+    };
+    width + PADDING
+}
+
+/// How tall a row is: the look's, which is the library pane's.
+fn row_height(ui: &Ui) -> f32 {
+    fastframe_ui::tokens(ui.ctx()).shape.metrics.table.row_heights[fastframe_ui::Size::Medium]
 }
 
 /// How tall this table's header is.
@@ -464,11 +569,7 @@ fn header_height(grid: &Grid) -> f32 {
 /// A header's title, with the sort arrow after it when it orders the rows.
 fn paint_header(ui: &Ui, rect: Rect, title: &str, sorting: Option<bool>, hovered: bool) {
     if hovered {
-        ui.painter().rect_filled(
-            rect.shrink2(Vec2::new(2.0, 4.0)),
-            CornerRadius::same(6),
-            theme::alpha(theme::hover(), 0.6),
-        );
+        paint_header_wash(ui.painter(), rect);
     }
     if title.is_empty() {
         return;
@@ -499,6 +600,15 @@ fn paint_header(ui: &Ui, rect: Rect, title: &str, sorting: Option<bool>, hovered
             theme::text_soft(),
         );
     }
+}
+
+/// The wash under a header the pointer is on.
+fn paint_header_wash(painter: &egui::Painter, rect: Rect) {
+    painter.rect_filled(
+        rect.shrink2(Vec2::new(2.0, 4.0)),
+        CornerRadius::same(6),
+        theme::alpha(theme::hover(), 0.6),
+    );
 }
 
 /// The header row on its own, for when there are no rows to hang it above.
@@ -539,7 +649,7 @@ fn draw_headers(ui: &mut Ui, grid: &Grid) -> Option<(usize, bool)> {
 }
 
 /// The same visibility menu belongs to every header cell. Keeping it here
-/// also gives an empty table (whose headers are drawn without `egui_table`) the
+/// also gives an empty table (whose headers are drawn without a table) the
 /// identical interaction.
 fn column_context_menu(
     response: &egui::Response,
@@ -573,24 +683,216 @@ pub fn column_menu(
     changed
 }
 
+/// How TonePush draws a table, as the 2026-10-01 redesign does: a hairline
+/// under every row and none between columns, the selection a neutral fill,
+/// the row under the pointer a lighter one, the row playing on the pedal
+/// amber and outlined, and egui's thin scrollbar.
+struct PushTable {
+    /// Where the columns end: the rows' fills and lines stop there, as
+    /// they always have, short of the scrollbar's margin.
+    right: f32,
+    /// Where the table ends: the header's line is drawn when the table
+    /// asks for it across the whole header.
+    table_right: f32,
+    /// How tall the rows are together, for the scrollbar's handle.
+    rows_height: f32,
+    /// Whether the rows overflow, so the scrollbar shows.
+    overflows: bool,
+}
+
+impl fastframe_ui::TableStyle for PushTable {
+    /// egui's fades at the edges the rows scroll past, in the panel's
+    /// colour, as egui's scroll areas drew them: the look's table
+    /// background, which fastframe-ui fades into, is left clear.
+    fn paint_viewport(&self, viewport: &fastframe_ui::TableViewport<'_>) {
+        let style = viewport.painter().ctx().global_style();
+        viewport.paint_fades(style.visuals.panel_fill);
+    }
+
+    fn paint_row(&self, row: &fastframe_ui::TableRowConfiguration<'_>) {
+        // The whole row is painted once, before its cells; under a fixed
+        // column it has already been, and nothing scrolls under one that
+        // the table does not clip away.
+        if row.fixed {
+            return;
+        }
+        let rect = Rect::from_x_y_ranges(
+            row.rect.left()..=self.right.min(row.rect.right()),
+            row.rect.y_range(),
+        );
+        let painter = row.painter();
+        // Selection is a neutral fill: amber is kept for the next action,
+        // and for the row playing on the pedal.
+        let background = if row.state.current {
+            Some(theme::accent_soft())
+        } else if row.state.selected {
+            Some(theme::hover())
+        } else if row.state.hovered {
+            Some(theme::alpha(theme::hover(), 0.45))
+        } else {
+            None
+        };
+        if let Some(fill) = background {
+            painter.rect_filled(rect, CornerRadius::ZERO, fill);
+        }
+        painter.hline(
+            rect.x_range(),
+            rect.bottom() - 0.5,
+            Stroke::new(1.0, theme::line_soft()),
+        );
+        if row.state.current {
+            // The outline's ends are drawn by the first and last cells, so
+            // they sit where the columns do.
+            let stroke = Stroke::new(1.0, theme::accent_line());
+            painter.hline(rect.x_range(), rect.top() + 0.5, stroke);
+            painter.hline(rect.x_range(), rect.bottom() - 0.5, stroke);
+        }
+    }
+
+    fn paint_header(&self, header: &fastframe_ui::TableHeaderConfiguration<'_>) {
+        // The whole cell sorts, not just the few pixels the word covers, and
+        // the wash says so. The title and its arrow are the delegate's.
+        if header.state.hovered {
+            paint_header_wash(header.painter(), header.rect);
+        }
+    }
+
+    fn paint_header_divider(
+        &self,
+        painter: &egui::Painter,
+        _theme: &fastframe_ui::Tokens,
+        rect: Rect,
+    ) {
+        // Once, under the whole header; the table asks again under each
+        // fixed header cell, which stops short of the table's edge.
+        if rect.right() < self.table_right - 0.5 {
+            return;
+        }
+        painter.hline(
+            rect.left()..=self.right.min(rect.right()),
+            rect.bottom() - 0.5,
+            Stroke::new(1.0, theme::line()),
+        );
+    }
+
+    fn paint_resize_handle(
+        &self,
+        painter: &egui::Painter,
+        _theme: &fastframe_ui::Tokens,
+        rect: Rect,
+        state: fastframe_ui::ControlState,
+    ) {
+        // The lines between columns show only where a column is being
+        // resized: the design's table has none at rest.
+        if state.hovered || state.pressed {
+            let x = rect.right().round() - 0.5;
+            painter.vline(x, rect.y_range(), Stroke::new(1.0, theme::line()));
+        }
+    }
+
+    fn paint_scrollbar(&self, bar: &fastframe_ui::TableScrollbar<'_>) {
+        // egui's thin floating bar, as the table's scroll area drew it: a
+        // track the floating width wide along the table's edge, the full bar
+        // width under the pointer, and the handle as long as the view is of
+        // the rows.
+        // How much of the content the view shows, from fastframe's thumb:
+        // as long, with its insets, as that share of the track.
+        let inset = 2.0 * THUMB_INSET;
+        let shown = if bar.vertical {
+            (bar.thumb.height() + inset) / bar.track.height()
+        } else {
+            (bar.thumb.width() + inset) / bar.track.width()
+        };
+        // egui showed each bar only while its axis overflowed.
+        if (bar.vertical && !self.overflows) || (!bar.vertical && shown >= 0.999) {
+            return;
+        }
+        let ctx = bar.painter().ctx().clone();
+        let scroll = ctx.global_style().spacing.scroll;
+        let visuals = ctx.global_style().visuals.clone();
+        let wide = bar.state.hovered || bar.state.pressed;
+        let width = if wide {
+            scroll.bar_width
+        } else {
+            scroll.floating_width
+        };
+        let (track, along, content) = if bar.vertical {
+            let right = bar.track.right() - scroll.bar_outer_margin;
+            (
+                Rect::from_x_y_ranges(right - width..=right, bar.track.y_range()),
+                bar.track.y_range(),
+                self.rows_height,
+            )
+        } else {
+            let bottom = bar.track.bottom() - scroll.bar_outer_margin;
+            (
+                Rect::from_x_y_ranges(bar.track.x_range(), bottom - width..=bottom),
+                bar.track.x_range(),
+                bar.track.width() / shown.max(f32::EPSILON),
+            )
+        };
+        let length = along.span();
+        // How far along the thumb the table placed is, from 0 to 1.
+        let (start, thumb) = if bar.vertical {
+            (bar.thumb.top() - bar.track.top(), bar.thumb.height())
+        } else {
+            (bar.thumb.left() - bar.track.left(), bar.thumb.width())
+        };
+        // fastframe's thumb keeps its inset at each end of its travel.
+        let travel = (length - thumb - inset).max(0.0);
+        let t = if travel > 0.0 {
+            (start - THUMB_INSET) / travel
+        } else {
+            0.0
+        };
+        let handle = (length * length / content.max(length)).max(scroll.handle_min_length);
+        let from = along.min + t.clamp(0.0, 1.0) * (length - handle);
+        let handle = if bar.vertical {
+            Rect::from_x_y_ranges(track.x_range(), from..=from + handle)
+        } else {
+            Rect::from_x_y_ranges(from..=from + handle, track.y_range())
+        };
+        let (widget, opacity) = if bar.state.pressed {
+            (&visuals.widgets.active, scroll.interact_handle_opacity)
+        } else if bar.state.hovered {
+            (&visuals.widgets.hovered, scroll.interact_handle_opacity)
+        } else {
+            (&visuals.widgets.inactive, scroll.dormant_handle_opacity)
+        };
+        let background = if wide {
+            scroll.interact_background_opacity
+        } else {
+            scroll.dormant_background_opacity
+        };
+        let colour = if scroll.foreground_color {
+            widget.fg_stroke.color
+        } else {
+            widget.bg_fill
+        };
+        let painter = bar.painter();
+        painter.add(egui::Shape::rect_filled(
+            track,
+            widget.corner_radius,
+            visuals.extreme_bg_color.gamma_multiply(background * bar.opacity),
+        ));
+        painter.add(egui::Shape::rect_filled(
+            handle,
+            widget.corner_radius,
+            colour.gamma_multiply(opacity * bar.opacity),
+        ));
+    }
+}
+
 struct Delegate<'a> {
     grid: &'a mut Grid,
     /// Makes the cells of a row left empty, when it is drawn.
     fill: Option<Fill<'a>>,
     did: Did,
     /// The table's own id, for anything inside a cell that has to be the *same*
-    /// widget from one frame to the next.
-    ///
-    /// Keyboard focus is held by id, and an id egui makes up for a widget
-    /// counts the widgets built before it in that ui. `egui_table` builds a
-    /// cell's ui more than once and not always the same way, so a field left to
-    /// name itself can come out with a different id and lose the focus it just
-    /// asked for - which is a cell drawn as an empty box that ignores
-    /// everything typed at it. Named from the table, it is the same field every
-    /// time.
+    /// widget from one frame to the next: keyboard focus is held by id, and
+    /// a field left to name itself can come out with a different id and
+    /// lose the focus it just asked for.
     id: egui::Id,
-    ctrl: bool,
-    shift: bool,
 }
 
 /// Five stars at `x`, filled to `rating`; returns the star under the pointer.
@@ -622,30 +924,79 @@ fn paint_stars(ui: &Ui, centre_y: f32, x: f32, rating: u8, pointer: Option<Pos2>
     under
 }
 
-impl egui_table::TableDelegate for Delegate<'_> {
-    fn header_cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::HeaderCellInfo) {
-        let Some(column) = self.grid.columns.get(cell.col_range.start) else {
-            return;
+impl Delegate<'_> {
+    /// Makes the cells of `row` if they were left empty.
+    fn filled(&mut self, row: usize) {
+        if let (Some(fill), Some(cells)) = (self.fill.as_mut(), self.grid.rows.get_mut(row)) {
+            if cells.is_empty() {
+                *cells = fill(row);
+            }
+        }
+    }
+}
+
+impl fastframe_ui::TableDelegate for Delegate<'_> {
+    fn row_count(&self) -> usize {
+        self.grid.rows.len()
+    }
+
+    fn is_current(&self, row: usize) -> bool {
+        self.grid.playing.is_some_and(|(playing, _)| playing == row)
+    }
+
+    fn is_selected(&self, row: usize) -> bool {
+        self.grid.chosen.get(row).copied().unwrap_or(false) || self.grid.selected == Some(row)
+    }
+
+    fn row_response(&mut self, row: usize, response: &egui::Response) {
+        if response.drag_started() {
+            self.did.drag_started = Some(row);
+        }
+    }
+
+    /// Rows are dragged out of the table by TonePush's own drag: the caller
+    /// starts it, with its own payload, from the row the drag began on.
+    fn row_drag_payload(&mut self, _ctx: &egui::Context, _rows: &fastframe_ui::TableRows) -> bool {
+        true
+    }
+
+    /// TonePush's drag draws its own ghost at the pointer.
+    fn row_drag_ghost(&mut self, _ui: &mut Ui, _rows: &fastframe_ui::TableRows) -> bool {
+        true
+    }
+
+    /// Makes the rows about to show, and says how far down they reach:
+    /// the cloud's next page is asked for near the last of them. A row's
+    /// cells are made once, so there is nothing to gain from making them
+    /// a screen early.
+    fn prefetch(&mut self, rows: &fastframe_ui::TablePrefetch) {
+        let rows = rows.visible.clone();
+        for row in rows.clone() {
+            self.filled(row);
+        }
+        if let Some(last) = rows.last() {
+            self.did.last_visible = Some(last);
+        }
+    }
+
+    fn header(&mut self, ui: &mut Ui, column: usize, _key: &str) -> bool {
+        let Some(spec) = self.grid.columns.get(column) else {
+            return true;
         };
-        // The whole cell sorts, not just the few pixels the word covers. A
-        // header is a target the width of its column; anything less is a game
-        // of hunt-the-arrow.
-        let index = cell.col_range.start;
+        // The title and its arrow, from the cell's left edge rather than
+        // the room the table leaves of it: the arrow follows the word.
+        let rect = Rect::from_x_y_ranges(
+            ui.max_rect().left()..=ui.clip_rect().right(),
+            ui.clip_rect().y_range(),
+        );
         let (sorting, ascending) = self.grid.sort;
-        let size = ui.available_size();
-        let (rect, hit) = ui.allocate_exact_size(size, Sense::click());
         if ui.is_rect_visible(rect) {
             paint_header(
                 ui,
                 rect,
-                &column.title,
-                (index == sorting).then_some(ascending),
-                hit.hovered(),
-            );
-            ui.painter().hline(
-                rect.x_range(),
-                rect.bottom() - 0.5,
-                Stroke::new(1.0, theme::line()),
+                &spec.title,
+                (column == sorting).then_some(ascending),
+                false,
             );
         }
         let hover = if self.grid.column_choices.is_empty() {
@@ -653,60 +1004,55 @@ impl egui_table::TableDelegate for Delegate<'_> {
         } else {
             "Sort by this column. Right-click to choose columns"
         };
-        let hit = hit.on_hover_text(hover);
-        if let Some(choice) = column_context_menu(&hit, &self.grid.column_choices) {
-            self.did.column_visibility = Some(choice);
-        }
-        if hit.clicked() {
-            self.did.sort = Some(index);
-        }
+        ui.interact(rect, self.id.with(("header", column)), Sense::hover())
+            .on_hover_text(hover);
+        true
     }
 
-    fn cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::CellInfo) {
-        let row = cell.row_nr as usize;
-        let col = cell.col_nr;
-        let visible = !ui.is_sizing_pass() && ui.clip_rect().intersect(ui.max_rect()).is_positive();
-        if visible {
-            self.did.last_visible = Some(self.did.last_visible.map_or(row, |last| last.max(row)));
-        }
+    fn row_overlay(&mut self, overlay: &fastframe_ui::TableRowOverlay<'_>) {
+        let (painter, rect) = (overlay.painter(), overlay.rect);
+        // A caption is not clipped to its column: it reads across the row,
+        // as the group's heading.
+        let Some(Cell::Group(text)) = self
+            .grid
+            .rows
+            .get(overlay.row)
+            .and_then(|cells| cells.first())
+        else {
+            return;
+        };
+        let galley = painter.layout_job(theme::paint::spaced(
+            &text.to_uppercase(),
+            theme::semibold(theme::CAPTION),
+            theme::muted(),
+            0.07,
+        ));
+        let painter = painter.with_clip_rect(
+            painter
+                .clip_rect()
+                .intersect(rect.with_max_x(rect.left() + 320.0)),
+        );
+        let height = galley.size().y;
+        painter.galley(
+            Pos2::new(rect.left() + PADDING + 8.0, rect.center().y - height / 2.0),
+            galley,
+            Color32::PLACEHOLDER,
+        );
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &fastframe_ui::TableCell<'_>) {
+        let row = cell.row;
+        let col = cell.column;
         let rect = ui.max_rect();
+        let clip = ui.clip_rect();
+        let visible = !ui.is_sizing_pass() && clip.intersect(rect).is_positive();
         if visible && col == 0 && self.grid.selected == Some(row) {
             self.did.selected_rect = Some(rect);
         }
-        let picked =
-            self.grid.chosen.get(row).copied().unwrap_or(false) || self.grid.selected == Some(row);
-        // The row under the pointer, across every column: egui_table draws
-        // cells, and the row is the thing a person sees.
-        let pointer = ui.input(|i| i.pointer.hover_pos());
-        let hovered_row = pointer.is_some_and(|p| {
-            p.y >= rect.top() && p.y < rect.bottom() && ui.clip_rect().x_range().contains(p.x)
-        });
-        // Selection is a neutral fill: amber is kept for the next action,
-        // and for the row playing on the pedal.
-        let playing = self.grid.playing.is_some_and(|(playing, _)| playing == row);
-        let background = if playing {
-            Some(theme::accent_soft())
-        } else if picked {
-            Some(theme::hover())
-        } else if hovered_row {
-            Some(theme::alpha(theme::hover(), 0.45))
-        } else {
-            None
-        };
-        if let Some(fill) = background {
-            ui.painter().rect_filled(rect, CornerRadius::ZERO, fill);
-        }
-        ui.painter().hline(
-            rect.x_range(),
-            rect.bottom() - 0.5,
-            Stroke::new(1.0, theme::line_soft()),
-        );
-        if playing {
-            // An outline around the whole row, drawn a cell at a time.
+        if self.grid.playing.is_some_and(|(playing, _)| playing == row) {
+            // The row's outline, its ends where the first and last columns
+            // are.
             let stroke = Stroke::new(1.0, theme::accent_line());
-            ui.painter().hline(rect.x_range(), rect.top() + 0.5, stroke);
-            ui.painter()
-                .hline(rect.x_range(), rect.bottom() - 0.5, stroke);
             if col == 0 {
                 ui.painter()
                     .vline(rect.left() + 0.5, rect.y_range(), stroke);
@@ -717,28 +1063,15 @@ impl egui_table::TableDelegate for Delegate<'_> {
             }
         }
 
-        // Every cell is inset from its column's edge. Without it the text sits
-        // hard against the line beside it and the table reads as a spreadsheet
-        // somebody forgot to finish.
-        ui.add_space(PADDING);
         let editing = self.grid.editing == Some((row, col));
         if editing {
-            // Only the copy you can see gets a field.
-            //
-            // `egui_table` builds every cell twice - once among the sticky
-            // columns and once among the scrolling ones - and clips whichever
-            // copy does not belong down to nothing. Both are real widgets all
-            // the same, so a field built in both holds the keyboard twice and
-            // takes every keystroke twice: one Z typed arrived as ZZ. The
-            // clipped copy is laid out for its width and left inert. Same for a
-            // sizing pass, which is measuring rather than showing.
             if !visible {
-                ui.label(self.grid.draft.clone());
                 return;
             }
-            // No cell-wide click target while a cell is a field: the field is
-            // the cell, and a second widget over it takes the keyboard focus it
+            // No cell-wide target while a cell is a field: the field is the
+            // cell, and a second widget over it takes the keyboard focus it
             // is asking for.
+            ui.add_space(PADDING);
             let mut shown = egui::TextEdit::singleline(&mut self.grid.draft)
                 .id(self.id.with(("editing", row, col)))
                 .desired_width(f32::INFINITY)
@@ -773,36 +1106,10 @@ impl egui_table::TableDelegate for Delegate<'_> {
             return;
         }
 
-        // The whole cell answers, not just the words in it. Without this a
-        // right-click landed only on the text, which is a sliver of the row,
-        // and the row's menu looked broken.
-        //
-        // Claimed *before* the contents are drawn, which is the whole trick.
-        // egui gives a tie to whichever widget was added last, so a target laid
-        // over the cell afterwards quietly takes the clicks meant for what is
-        // inside it: it is why pressing Push in the library only ever selected
-        // the row.
-        let sense = if self.grid.draggable {
-            Sense::click_and_drag()
-        } else {
-            Sense::click()
-        };
-        let whole = ui.interact(rect, ui.scope_id().with(("cell", row, col)), sense);
-        if whole.drag_started() && visible {
-            self.did.drag_started = Some(row);
-        }
-
-        if let (Some(fill), Some(cells)) = (self.fill.as_mut(), self.grid.rows.get_mut(row)) {
-            if cells.is_empty() {
-                *cells = fill(row);
-            }
-        }
+        self.filled(row);
         let Some(content) = self.grid.rows.get(row).and_then(|r| r.get(col)) else {
             return;
         };
-        // Whether something inside the cell answered the click itself, so the
-        // cell does not answer it a second time.
-        let mut claimed = false;
         let left = rect.left() + PADDING;
         let room = (rect.right() - left - 6.0).max(8.0);
         let y = rect.center().y;
@@ -826,9 +1133,11 @@ impl egui_table::TableDelegate for Delegate<'_> {
                     } else {
                         hit.on_hover_text(hover.as_str())
                     };
+                    // A click the place took is not a click on the row as
+                    // well: pressing Push sends a tone, and does not also
+                    // pick the row.
                     if *enabled && hit.clicked() {
                         self.did.place = Some((row, n));
-                        claimed = true;
                     }
                 }
             }
@@ -862,27 +1171,8 @@ impl egui_table::TableDelegate for Delegate<'_> {
                 );
                 shell::paint_line(ui, galley, left, y);
             }
-            Cell::Group(text) => {
-                // A caption is not clipped to its column: it reads across
-                // the row, as the group's heading. Only the copy egui_table
-                // shows paints it, so it is not drawn twice.
-                if visible {
-                    let galley = ui.painter().layout_job(theme::paint::spaced(
-                        &text.to_uppercase(),
-                        theme::semibold(theme::CAPTION),
-                        theme::muted(),
-                        0.07,
-                    ));
-                    let mut painter = ui.painter().clone();
-                    painter.set_clip_rect(ui.clip_rect().with_max_x(rect.left() + 320.0));
-                    let height = galley.size().y;
-                    painter.galley(
-                        Pos2::new(left + 8.0, y - height / 2.0),
-                        galley,
-                        Color32::PLACEHOLDER,
-                    );
-                }
-            }
+            // Painted across the row by `row_overlay`.
+            Cell::Group(_) => {}
             Cell::Seen { icon, text } => {
                 theme::paint_icon(
                     ui,
@@ -986,7 +1276,7 @@ impl egui_table::TableDelegate for Delegate<'_> {
                 model,
                 solid,
                 compact,
-                ..
+                hover,
             } => {
                 if !family.is_empty() {
                     let marker =
@@ -1006,57 +1296,40 @@ impl egui_table::TableDelegate for Delegate<'_> {
                     );
                     shell::paint_line(ui, galley, left, y);
                 }
+                if !hover.is_empty() && visible {
+                    let hover = hover.clone();
+                    ui.interact(
+                        rect.intersect(clip),
+                        self.id.with(("marker", row, col)),
+                        Sense::hover(),
+                    )
+                    .on_hover_text(hover);
+                }
             }
             Cell::Stars { rating, editable } => {
-                let under =
-                    paint_stars(ui, y, left, *rating, if *editable { pointer } else { None });
-                if *editable {
-                    if let Some(star) = under {
-                        if whole.clicked() {
-                            // The rating it has already, clicked again, is
-                            // taken away: the way to say "not rated".
-                            let rating = if star == *rating { 0 } else { star };
-                            self.did.rated = Some((row, rating));
-                            claimed = true;
-                        }
+                let (rating, editable) = (*rating, *editable);
+                let pointer = ui.input(|i| i.pointer.hover_pos());
+                let under = paint_stars(ui, y, left, rating, editable.then_some(pointer).flatten());
+                if editable && visible {
+                    // The stars take their own clicks, so rating a row does
+                    // not also pick it.
+                    let stars = Rect::from_min_max(
+                        Pos2::new(left - 1.0, y - 9.0),
+                        Pos2::new(left + 6.0 + 4.0 * 14.0 + 7.0, y + 9.0),
+                    )
+                    .intersect(clip);
+                    let hit = ui
+                        .interact(stars, self.id.with(("stars", row, col)), Sense::click())
+                        .on_hover_text("Click a star to rate it; click its rating again to clear it");
+                    if let (Some(star), true) = (under, hit.clicked()) {
+                        // The rating it has already, clicked again, is
+                        // taken away: the way to say "not rated".
+                        let rating = if star == rating { 0 } else { star };
+                        self.did.rated = Some((row, rating));
                     }
                 }
             }
         }
-
-        let response = match content {
-            Cell::Stars { editable: true, .. } => {
-                whole.on_hover_text("Click a star to rate it; click its rating again to clear it")
-            }
-            Cell::Marker { hover, .. } if !hover.is_empty() => whole.on_hover_text(hover.as_str()),
-            _ => whole,
-        };
-
-        // A click the contents took is not a click on the cell as well:
-        // pressing Push sends a tone, and should not also pick the row.
-        if response.clicked() && !claimed {
-            // A click on a row that is already selected, in a column that can
-            // be typed into, starts typing: the same gesture every file
-            // manager uses to rename. Nothing is lost, because the click could
-            // not have changed the selection anyway.
-            let editable = self.grid.columns.get(col).is_some_and(|c| c.editable);
-            let quiet = !self.grid.click_plays || playing;
-            if editable && quiet && self.grid.selected == Some(row) && !self.ctrl && !self.shift {
-                self.did.edit = Some((row, col));
-            } else {
-                self.did.clicked = Some((row, self.ctrl, self.shift));
-            }
-        }
-        if response.double_clicked() {
-            self.did.double_clicked = Some(row);
-        }
-        if response.secondary_clicked() {
-            self.did.context = Some(row);
-        }
-    }
-
-    fn default_row_height(&self) -> f32 {
-        row_height(self.grid)
     }
 }
 

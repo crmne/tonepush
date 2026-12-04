@@ -4824,7 +4824,6 @@ impl App {
             } else {
                 "No published tones match this search."
             },
-            row_height: library_pane::TABLE_ROW,
             header_height: library_pane::TABLE_HEADER,
             draggable: true,
             ..Default::default()
@@ -5346,7 +5345,6 @@ impl App {
             nothing_yet: "No tones yet. Click",
             nothing_icon: Some(theme::Icon::Computer),
             nothing_after_icon: "beside a preset to save it.",
-            row_height: library_pane::TABLE_ROW,
             header_height: library_pane::TABLE_HEADER,
             draggable: true,
             click_plays: true,

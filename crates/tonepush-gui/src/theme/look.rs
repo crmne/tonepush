@@ -42,6 +42,14 @@ pub fn look() -> Look {
                 weight: Some(Weight::SemiBold),
                 ..KeycapStyle::default()
             };
+            // The library's table: the pane's rows and header, and cells
+            // that draw from their own edges (`crate::table` pads them).
+            let row = crate::library_pane::TABLE_ROW;
+            let header = crate::library_pane::TABLE_HEADER;
+            shape.metrics.table.row_heights = PerSize::new(row, row, row, row);
+            shape.metrics.table.header_heights = PerSize::new(header, header, header, header);
+            shape.metrics.table.cell_paddings =
+                PerSize::new(Vec2::ZERO, Vec2::ZERO, Vec2::ZERO, Vec2::ZERO);
         })
 }
 
@@ -107,6 +115,9 @@ fn colours(p: &Palette) -> Colors {
     c.tab.active_foreground = p.text;
     c.group_box.background = p.panel;
     c.list.active = p.hover;
+    // A table sits on whatever is behind it, header included.
+    c.table.background = Color32::TRANSPARENT;
+    c.table.head = Color32::TRANSPARENT;
     c
 }
 

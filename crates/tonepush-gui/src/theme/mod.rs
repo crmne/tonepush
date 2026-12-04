@@ -554,8 +554,8 @@ fn style(palette: &Palette) -> egui::Style {
     };
     v.text_edit_bg_color = Some(v.extreme_bg_color);
     v.faint_bg_color = palette.raised;
-    // TonePush's tables have never been striped: egui 0.38 stripes them by
-    // default, and egui_table follows it.
+    // TonePush's tables have never been striped: egui 0.38 stripes its
+    // tables by default.
     v.table.striped = false;
     v.code.bg_color = palette.raised;
     v.selection.bg_fill = alpha(palette.accent, 0.32);

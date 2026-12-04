@@ -4139,7 +4139,6 @@ dependencies = [
  "egui-wgpu",
  "egui_extras",
  "egui_kittest",
- "egui_table",
  "fastframe-emoji",
  "fastframe-fonts",
  "fastframe-scroll",

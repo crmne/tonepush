@@ -52,10 +52,6 @@ fastframe-ui = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
 # The error type fastframe-update's transport returns.
 anyhow.workspace = true
 egui_extras = { version = "0.38.0", features = ["image", "file", "svg"] }
-# Virtualised rows and sticky columns for the library table. egui_extras'
-# TableBuilder builds every row whether or not it is on screen, which a library
-# of a few thousand tones cannot afford.
-egui_table = "0.12"
 image = { version = "0.25", default-features = false, features = ["png"] }
 # Native file dialogs, so import and export use the system picker rather than a
 # path typed into a text box.
