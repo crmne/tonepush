@@ -83,8 +83,8 @@ fn colours(p: &Palette) -> Colors {
             on_accent: p.accent_ink,
             danger: p.danger,
             warning: p.hot,
-            overlay: p.panel,
-            shadow: p.scrim,
+            popover: p.panel,
+            scrim: p.scrim,
         },
     );
     c.input = p.line_strong;
