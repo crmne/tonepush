@@ -7,7 +7,7 @@ tool:
 nfpm:
   name: tonepush
   maintainer: Carmine Paolino <carmine@paolino.me>
-  homepage: https://github.com/crmne/tonepush
+  homepage: https://docs.tonepush.rocks
   description: Editor and tone library for Line 6 HX pedals and the StompStation PRO
   license: MIT
   # The repository's package and the AUR's three replace one another.
