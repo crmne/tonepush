@@ -1,0 +1,26 @@
+{%- assign v = site.tonepush_version -%}
+{%- assign base = "https://github.com/crmne/tonepush/releases/download/v" | append: v -%}
+<div class="tp-get" data-tp-os>
+  <div class="tp-actions">
+    <a class="tp-download" href="{{ '/download/' | relative_url }}" data-tp-download
+       data-macos="{{ base }}/tonepush-v{{ v }}-macos-universal.dmg"
+       data-windows="{{ base }}/tonepush-v{{ v }}-x86_64-pc-windows-msvc.msi"
+       data-linux="{{ '/download/' | relative_url }}#linux">Download TonePush</a>
+    {%- if include.star %}
+    {% include github_star_button.html show_count=true %}
+    {%- endif %}
+  </div>
+  <div class="tp-install">
+    <div class="tp-tabs" role="tablist" aria-label="Or install from a terminal">
+      <button type="button" role="tab" aria-selected="true" data-tab="linux">Linux</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="macos">macOS</button>
+      <button type="button" role="tab" aria-selected="false" data-tab="windows">Windows</button>
+    </div>
+    <div class="tp-cmd">
+      <code data-pane="linux">curl -fsSL https://docs.tonepush.rocks/install | sh</code>
+      <code data-pane="macos" hidden>brew install --cask crmne/tap/tonepush</code>
+      <code data-pane="windows" hidden>winget install crmne.TonePush</code>
+      <button type="button" class="tp-copy">Copy</button>
+    </div>
+  </div>
+</div>
