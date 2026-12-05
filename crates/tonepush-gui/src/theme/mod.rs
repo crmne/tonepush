@@ -444,8 +444,11 @@ fn text_rendering() -> fastframe_text::TextRendering {
 }
 
 fn font_setup() -> fastframe_fonts::FontSetup {
-    use fastframe_fonts::{FontSetup, Monospace};
+    use fastframe_fonts::{FontSetup, Monospace, Primary};
+    // fastframe draws with the platform's interface face unless told;
+    // TonePush's one typeface is Inter.
     FontSetup::default()
+        .primary(Primary::Inter)
         .weights(&[Weight::Medium, Weight::SemiBold, Weight::Bold])
         .monospace(Monospace::Inter)
 }
