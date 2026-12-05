@@ -52,7 +52,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          # Ubuntu 24.04 on both Linux runners: the binaries need the glibc
+          # they were linked against, and 24.04's 2.39 is what the packages
+          # promise. ubuntu-latest moved to 26.04 (glibc 2.43), and 0.12.1's
+          # x86_64 build then ran nowhere older.
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
           # A native arm64 runner, so the GUI's system libraries need no
           # cross-compilation sysroot.
