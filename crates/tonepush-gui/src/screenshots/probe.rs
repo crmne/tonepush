@@ -15,6 +15,7 @@ use crate::{theme, App};
 
 /// This thread's time on a CPU, in nanoseconds: what a frame cost it,
 /// leaving out the time other work on the machine took the core.
+#[cfg(unix)]
 fn cpu_ns() -> u64 {
     #[repr(C)]
     struct Timespec {
@@ -24,6 +25,9 @@ fn cpu_ns() -> u64 {
     unsafe extern "C" {
         fn clock_gettime(clock: i32, time: *mut Timespec) -> i32;
     }
+    #[cfg(target_vendor = "apple")]
+    const CLOCK_THREAD_CPUTIME_ID: i32 = 16;
+    #[cfg(not(target_vendor = "apple"))]
     const CLOCK_THREAD_CPUTIME_ID: i32 = 3;
     let mut time = Timespec {
         seconds: 0,
@@ -32,6 +36,14 @@ fn cpu_ns() -> u64 {
     // SAFETY: a valid clock id and a pointer to a live timespec.
     unsafe { clock_gettime(CLOCK_THREAD_CPUTIME_ID, &mut time) };
     time.seconds as u64 * 1_000_000_000 + time.nanoseconds as u64
+}
+
+/// Windows has no thread clock to link against here, so the probes there
+/// time frames by the wall clock, which counts what else ran on the core.
+#[cfg(not(unix))]
+fn cpu_ns() -> u64 {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_nanos() as u64
 }
 
 /// Resident memory of the process, in KiB.
