@@ -52,7 +52,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          # Ubuntu 24.04 on both Linux runners: the binaries need the glibc
+          # they were linked against, and 24.04's 2.39 is what the packages
+          # promise. ubuntu-latest moved to 26.04 (glibc 2.43), and 0.12.1's
+          # x86_64 build then ran nowhere older.
+          - os: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
           # A native arm64 runner, so the GUI's system libraries need no
           # cross-compilation sysroot.
@@ -101,13 +105,13 @@ jobs:
       # native-packages signs the Windows code (native-packages.yaml,
       # windows.signing) through the Azure CLI sign-in below, once the
       # windows-signing environment names a certificate profile.
-      - uses: ruby/setup-ruby@de492cf36cbab201753d720ce4f4e336cd688c94 # v1.336.0
+      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         if: runner.os == 'Windows'
         with:
           ruby-version: '4.0'
       - name: Install native-packages
         if: runner.os == 'Windows'
-        run: gem install native-packages --version 0.12.0 --no-document
+        run: gem install native-packages --version 0.14.1 --no-document
       - name: Sign in to Azure for code signing
         if: runner.os == 'Windows' && vars.AZURE_SIGNING_PROFILE != ''
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -173,7 +177,7 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\windows-packages\packages\$packageTarget\msi\*.msi" dist\
           Remove-Item -Recurse $payload
       - name: Attest release packages
-        uses: crmne/native-packages/.github/actions/attest@51500464793687a52be65abb1b4dfc23639e3f48 # v0.12.0
+        uses: crmne/native-packages/.github/actions/attest@718845f7ab62af3bdd49e8803d144b279c3a393b # v0.14.1
         with:
           subject-path: |
             dist/*.tar.gz
@@ -232,7 +236,7 @@ jobs:
         with:
           ruby-version: '4.0'
       - name: Install native packaging
-        run: gem install native-packages --version 0.12.0 --no-document
+        run: gem install native-packages --version 0.14.1 --no-document
 
       - name: App bundle
         run: |
@@ -259,7 +263,7 @@ jobs:
           tar czf "dist/$name.tar.gz" -C "$RUNNER_TEMP/signed-portable" "$name"
 
       - name: Attest macOS packages
-        uses: crmne/native-packages/.github/actions/attest@51500464793687a52be65abb1b4dfc23639e3f48 # v0.12.0
+        uses: crmne/native-packages/.github/actions/attest@718845f7ab62af3bdd49e8803d144b279c3a393b # v0.14.1
         with:
           subject-path: |
             dist/*.dmg
@@ -481,7 +485,7 @@ jobs:
         env:
           TONEPUSH_UPDATE_SIGNING_KEY: ${{ secrets.TONEPUSH_UPDATE_SIGNING_KEY }}
         run: |
-          gem install native-packages --version 0.12.0 --no-document
+          gem install native-packages --version 0.14.1 --no-document
           native-packages sign-checksums dist/checksums.txt \
             --public-key key/assets/update-public-key.hex \
             --key-env TONEPUSH_UPDATE_SIGNING_KEY
@@ -564,7 +568,7 @@ jobs:
           TONEPUSH_UPDATE_SIGNING_KEY: ${{ secrets.TONEPUSH_UPDATE_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          gem install native-packages --version 0.12.0 --no-document
+          gem install native-packages --version 0.14.1 --no-document
           key="$PWD/assets/update-public-key.hex"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release
           native-packages verify-checksums release/checksums.txt --public-key "$key"

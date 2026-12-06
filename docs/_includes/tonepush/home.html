@@ -1,0 +1,166 @@
+{%- assign img = '/assets/images/home/' | relative_url -%}
+<div class="tp">
+
+<header class="tp-hero">
+  <figure class="tp-shot tp-hero-shot">
+    <img class="theme-image light" src="{{ img }}hero-light.webp" width="1280" height="760" fetchpriority="high" alt="TonePush editing a preset on an HX Stomp: a wah, a distortion, an amp, two cabs on parallel branches, a delay and a reverb, the amp's knobs below and the tone library along the bottom">
+    <img class="theme-image dark" src="{{ img }}hero-dark.webp" width="1280" height="760" alt="The same preset in the dark appearance">
+  </figure>
+  <p class="tp-note">Screenshots from the next release, with made-up demo tones.</p>
+</header>
+
+<section class="tp-problem">
+  <h2>HX Edit runs on two systems, and edits one maker's pedals.</h2>
+  <p>Line 6 offers HX Edit for Windows and macOS. Sonulab's new desktop app is a Windows-only beta. On Linux, people keep a Windows virtual machine just to update their pedal.</p>
+  <p>TonePush runs on all three, for both makers' pedals.</p>
+</section>
+
+<section class="tp-scene">
+  <figure class="tp-shot">
+    <img class="theme-image light" src="{{ img }}audition-light.webp" width="1280" height="760" loading="lazy" decoding="async" alt="A tone from the library playing on the pedal in place of the loaded preset, with Keep and Put back buttons">
+    <img class="theme-image dark" src="{{ img }}audition-dark.webp" width="1280" height="760" loading="lazy" decoding="async" alt="">
+  </figure>
+  <div class="tp-copy-block">
+    <h2>Hear a tone on your pedal before you keep it.</h2>
+    <p>Click any tone in your library and it plays on the pedal, in place of the preset you had. Keep it in a slot, or put the old one back.</p>
+    <p><a href="{{ '/the-workflow/' | relative_url }}#hear-a-tone-with-one-click">How auditioning works</a></p>
+  </div>
+</section>
+
+<section class="tp-scene tp-flip">
+  <figure class="tp-shot">
+    <img class="theme-image light" src="{{ img }}rig-light.webp" width="1280" height="760" loading="lazy" decoding="async" alt="A preset's chain with a split into two cabs, and the snapshot grid showing which blocks each snapshot turns on">
+    <img class="theme-image dark" src="{{ img }}rig-dark.webp" width="1280" height="760" loading="lazy" decoding="async" alt="">
+  </figure>
+  <div class="tp-copy-block">
+    <h2>Your whole rig, laid out like your pedalboard.</h2>
+    <p>Splits branch the line and joins merge it, one lane per branch. Drag a block to move it. Turn a knob and the pedal follows. Snapshots, footswitches and expression pedals sit one tab away.</p>
+    <p><a href="{{ '/what-is-tonepush/' | relative_url }}#what-it-does">What you can edit</a></p>
+  </div>
+</section>
+
+<section class="tp-scene">
+  <figure class="tp-shot">
+    <img class="theme-image light" src="{{ img }}library-light.webp" width="1280" height="760" loading="lazy" decoding="async" alt="The tone library: tones from two pedals with their chains, songs, characters and ratings, and a tone's details beside them">
+    <img class="theme-image dark" src="{{ img }}library-dark.webp" width="1280" height="760" loading="lazy" decoding="async" alt="">
+  </figure>
+  <div class="tp-copy-block">
+    <h2>Every preset you've had, in one library.</h2>
+    <p>Keep tones from any of your pedals, freeze a whole pedal as a setlist, and find a song's tone among the community's on <a href="https://tonepush.rocks">TonePush Cloud</a>.</p>
+    <p><a href="{{ '/the-workflow/' | relative_url }}">The workflow, from pedal to setlist</a></p>
+  </div>
+</section>
+
+<section class="tp-scene tp-flip">
+  <figure class="tp-shot">
+    <img class="theme-image light" src="{{ img }}backups-light.webp" width="1280" height="760" loading="lazy" decoding="async" alt="The pedal's backups: one taken on connect, one before a setlist, one saved to a file, each with what it holds">
+    <img class="theme-image dark" src="{{ img }}backups-dark.webp" width="1280" height="760" loading="lazy" decoding="async" alt="">
+  </figure>
+  <div class="tp-copy-block">
+    <h2>Your pedal is backed up before anything changes.</h2>
+    <p>TonePush reads the whole pedal when it connects, at most once a day, and keeps that copy current after every save. Restore any backup you kept.</p>
+    <p><a href="{{ '/the-workflow/' | relative_url }}#backups">About backups</a></p>
+  </div>
+</section>
+
+<section class="tp-scene">
+  <figure class="tp-shot">
+    <img class="theme-image light" src="{{ img }}pro-light.webp" width="1280" height="760" loading="lazy" decoding="async" alt="A StompStation PRO preset: twelve blocks in a row with a delay and a reverb on parallel branches">
+    <img class="theme-image dark" src="{{ img }}pro-dark.webp" width="1280" height="760" loading="lazy" decoding="async" alt="">
+  </figure>
+  <div class="tp-copy-block">
+    <h2>The StompStation PRO, routed from your computer.</h2>
+    <p>Route its parallel banks, load NAM captures and impulse responses, and update its firmware with a backup taken first.</p>
+    <p><a href="{{ '/stompstation-pro/' | relative_url }}">TonePush on the StompStation PRO</a></p>
+  </div>
+</section>
+
+<section class="tp-proof">
+  <h2>What you can check for yourself.</h2>
+  <div class="tp-cards">
+    <div class="tp-card">
+      <h3>Tested on the pedals</h3>
+      <p>HX Stomp on firmware 3.80. StompStation PRO on 1.5.12, 2.0.10 and 2.2.6. A Helix Floor on 3.80, by a contributor. Helix LT and Rack haven't met real hardware yet.</p>
+    </div>
+    <div class="tp-card">
+      <h3>Byte for byte</h3>
+      <p>A kept preset is the pedal's own file. Re-encoding is checked against a captured preset on every test run.</p>
+    </div>
+    <div class="tp-card">
+      <p class="tp-num">9 MB</p>
+      <p>The Windows installer (0.12.1); 13 MB on Linux, 23 MB for the universal macOS app. It needs no administrator rights on Windows.</p>
+    </div>
+  </div>
+</section>
+
+<section class="tp-script">
+  <div class="tp-copy-block">
+    <h2>Script your pedal from a terminal.</h2>
+    <p>The same protocol, as a command-line tool: back up every preset, set a knob, switch a snapshot.</p>
+    <p><a href="{{ '/using-the-cli/' | relative_url }}">Using the command line</a></p>
+  </div>
+<pre class="tp-term"><code><span class="tp-c"># find it, read it, change it, save it</span>
+tonepush list
+tonepush chain
+tonepush set 4 Drive 5.0
+tonepush snapshot 2
+tonepush save
+tonepush backup-all presets/</code></pre>
+</section>
+
+<section class="tp-more">
+  <h2>Everything else it does.</h2>
+  <div class="tp-groups">
+    <div>
+      <h3>Plays live</h3>
+      <ul>
+        <li><a href="{{ '/what-is-tonepush/' | relative_url }}#what-it-does">Snapshots</a></li>
+        <li><a href="{{ '/using-the-cli/' | relative_url }}#footswitches-and-controllers">Footswitches</a></li>
+        <li><a href="{{ '/using-the-cli/' | relative_url }}#footswitches-and-controllers">Expression pedals and MIDI</a></li>
+        <li><a href="{{ '/the-workflow/' | relative_url }}#4-play-it-back">Setlists to play back</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Keeps your presets safe</h3>
+      <ul>
+        <li><a href="{{ '/the-workflow/' | relative_url }}#backups">Whole-pedal backups</a></li>
+        <li><a href="{{ '/the-workflow/' | relative_url }}#3-build-a-setlist">Setlists</a></li>
+        <li><a href="{{ '/stompstation-pro/' | relative_url }}#the-rollback-guard">Verified PRO writes with rollback</a></li>
+        <li><a href="{{ '/using-the-cli/' | relative_url }}#backups-and-files">Presets kept byte for byte</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Fits your computer</h3>
+      <ul>
+        <li><a href="{{ '/download/' | relative_url }}">Linux, macOS and Windows, Intel and ARM</a></li>
+        <li><a href="{{ '/download/' | relative_url }}#linux">Homebrew, WinGet, AUR, Fedora, Flatpak, AppImage</a></li>
+        <li><a href="{{ '/download/' | relative_url }}#updating">Updates itself where it may</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Open</h3>
+      <ul>
+        <li><a href="https://github.com/crmne/tonepush/blob/main/LICENSE">MIT licence</a></li>
+        <li><a href="https://github.com/crmne/tonepush/blob/main/PROTOCOL.md">The HX protocol, written up</a></li>
+        <li><a href="{{ '/opcodes/' | relative_url }}">Opcode reference</a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="tp-left-out">
+  <h2>Left out, on purpose.</h2>
+  <ul>
+    <li><b>No account to edit.</b> TonePush Cloud is there when you want to share; the editor works without it.</li>
+    <li><b>Nothing sent without asking.</b> Crash reports stay off until you turn them on.</li>
+  </ul>
+  <p class="tp-limit">One limit: HX model names and pictures come from HX Edit's own installer, and TonePush <a href="{{ '/getting-started/' | relative_url }}#model-names-and-pictures">walks you through it</a>.</p>
+</section>
+
+<section class="tp-close">
+  <h2>Your pedals, one editor. On the computer you already have.</h2>
+  {% include tonepush/install_box.html %}
+</section>
+
+</div>
+<script src="{{ '/assets/js/tonepush-home.js' | relative_url }}" defer></script>

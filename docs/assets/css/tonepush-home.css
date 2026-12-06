@@ -1,0 +1,208 @@
+/* The home page. Colours are the app's and tonepush.rocks': the panel
+   greys and the amber of the logo. Type is the theme's. */
+.tp, .VPHome .VPHero {
+  --tp-amber: #d89a2b;
+  --tp-amber-hi: #f3c45c;
+  --tp-ink: #121418;
+  --tp-panel: #1e2229;
+  --tp-line: var(--vp-c-divider);
+  --tp-muted: var(--vp-c-text-2);
+}
+.tp {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px 96px;
+  color: var(--vp-c-text-1);
+}
+.tp h1, .tp h2, .tp h3 { color: var(--vp-c-text-1); letter-spacing: -0.01em; }
+.tp a { color: var(--vp-c-brand-1); }
+.tp p { margin: 0; }
+
+/* Hero */
+.tp-hero { text-align: center; padding: 56px 0 24px; }
+.tp-mark { display: block; margin: 0 auto 20px; width: 64px; height: 64px; }
+.tp-hero h1 {
+  font-size: clamp(2rem, 5.2vw, 3.6rem);
+  line-height: 1.08;
+  font-weight: 700;
+  margin: 0 auto;
+  max-width: 14em;
+}
+.tp-sub {
+  font-size: clamp(1.05rem, 1.8vw, 1.3rem);
+  line-height: 1.5;
+  color: var(--tp-muted);
+  max-width: 38em;
+  margin: 20px auto 0 !important;
+}
+.tp-after { margin-top: 16px !important; font-size: 0.9rem; color: var(--tp-muted); }
+.tp-after a { color: var(--tp-muted); text-decoration: underline; text-underline-offset: 3px; }
+.tp-note { margin-top: 10px !important; font-size: 0.8rem; color: var(--vp-c-text-3); }
+
+/* Download and install */
+.tp-get { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: 32px; }
+.tp-download {
+  display: inline-block;
+  padding: 12px 28px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 1.05rem;
+  background: linear-gradient(180deg, var(--tp-amber-hi), var(--tp-amber));
+  color: var(--tp-ink) !important;
+  text-decoration: none !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) inset, 0 6px 20px rgba(216, 154, 43, 0.25);
+}
+.tp-download:hover { filter: brightness(1.05); }
+.tp-install { width: min(100%, 580px); }
+.tp-tabs { display: flex; gap: 4px; justify-content: center; margin-bottom: 6px; }
+.tp-tabs button {
+  font-size: 0.82rem;
+  padding: 3px 10px;
+  border-radius: 6px;
+  color: var(--tp-muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.tp-tabs button[aria-selected="true"] { color: var(--vp-c-text-1); background: var(--vp-c-default-soft); }
+.tp-cmd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--tp-ink);
+  border: 1px solid #2f343d;
+  border-radius: 10px;
+  padding: 8px 8px 8px 16px;
+  text-align: left;
+}
+.tp-cmd code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  color: #eceef1;
+  background: none !important;
+  padding: 0 !important;
+}
+.tp-copy {
+  flex: none;
+  font-size: 0.8rem;
+  padding: 5px 12px;
+  border-radius: 7px;
+  border: 1px solid #2f343d;
+  background: var(--tp-panel);
+  color: #eceef1;
+  cursor: pointer;
+}
+.tp-copy:hover { border-color: var(--tp-amber); }
+
+/* Screenshots */
+.tp-shot { margin: 0; }
+.tp-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--tp-line);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.18);
+}
+.dark .tp-shot img { box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55); }
+.tp-hero-shot { margin-top: 48px; }
+
+/* Sections */
+.tp section { margin-top: 112px; }
+.tp h2 { font-size: clamp(1.5rem, 2.6vw, 2.1rem); line-height: 1.2; font-weight: 700; margin: 0 0 16px; border: 0; padding: 0; }
+.tp-copy-block p, .tp-problem p, .tp-left-out li, .tp-left-out p { font-size: 1.05rem; line-height: 1.65; color: var(--tp-muted); }
+.tp-copy-block p + p { margin-top: 12px; }
+.tp-copy-block a { font-weight: 500; }
+
+.tp-problem { max-width: 720px; margin-left: auto; margin-right: auto; text-align: center; }
+.tp-problem p + p { margin-top: 12px; color: var(--vp-c-text-1); font-weight: 500; }
+
+.tp-scene { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+.tp-flip { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); }
+.tp-flip .tp-shot { order: 2; }
+
+/* Proof */
+.tp-proof h2, .tp-more h2 { text-align: center; margin-bottom: 32px; }
+.tp-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.tp-card { border: 1px solid var(--tp-line); border-radius: 12px; padding: 24px; background: var(--vp-c-bg-soft); }
+.tp-card h3 { font-size: 1.05rem; margin: 0 0 8px; }
+.tp-card p { font-size: 0.95rem; line-height: 1.6; color: var(--tp-muted); }
+.tp-card .tp-num { font-size: 2.2rem; font-weight: 700; line-height: 1.1; color: var(--tp-amber); margin-bottom: 8px; }
+
+/* Script */
+.tp-script { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 48px; align-items: center; }
+.tp-term {
+  margin: 0;
+  background: var(--tp-ink);
+  color: #eceef1;
+  border: 1px solid #2f343d;
+  border-radius: 12px;
+  padding: 24px 28px;
+  font-size: 0.95rem;
+  line-height: 1.75;
+  overflow-x: auto;
+}
+.tp-term code { background: none !important; padding: 0 !important; color: inherit; font-size: inherit; }
+.tp-c { color: #9aa1ad; }
+
+/* Everything else */
+.tp-groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+.tp-groups h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--tp-muted); margin: 0 0 12px; }
+.tp-groups ul { list-style: none; margin: 0; padding: 0; }
+.tp-groups li { margin: 0 0 10px; line-height: 1.4; }
+.tp-groups a { color: var(--vp-c-text-1); text-decoration: none; border-bottom: 1px solid var(--tp-line); }
+.tp-groups a:hover { border-bottom-color: var(--tp-amber); }
+
+.tp-left-out { max-width: 720px; margin-left: auto; margin-right: auto; }
+.tp-left-out ul { padding-left: 1.2em; margin: 0 0 16px; }
+.tp-left-out li { margin-bottom: 8px; }
+.tp-left-out b { color: var(--vp-c-text-1); }
+
+.tp-close { text-align: center; padding: 64px 24px; border-radius: 20px; background: var(--tp-ink); }
+.tp-close h2 { color: #eceef1; max-width: 18em; margin: 0 auto; }
+
+@media (max-width: 960px) {
+  .tp section { margin-top: 80px; }
+  .tp-scene, .tp-flip, .tp-script { grid-template-columns: 1fr; gap: 24px; }
+  .tp-flip .tp-shot { order: 0; }
+  .tp-cards { grid-template-columns: 1fr; }
+  .tp-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .tp { padding: 0 18px 64px; }
+  .tp-hero { padding-top: 32px; }
+  .tp-groups { grid-template-columns: 1fr; gap: 24px; }
+  .tp-term { font-size: 0.85rem; padding: 18px; }
+  .tp-close { padding: 48px 18px; }
+}
+
+/* The closing box is dark in both appearances. */
+.tp-close .tp-tabs button { color: #9aa1ad; }
+.tp-close .tp-tabs button[aria-selected="true"] { color: #eceef1; background: #2a2f38; }
+
+/* Download and the GitHub star side by side, the star in the theme's own
+   button, which reads the live count (and stays without one when GitHub's
+   API refuses). */
+.tp-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
+.tp-actions .VPMetricButton { height: 48px; padding: 0 16px; border-radius: 10px; font-size: 0.95rem; }
+
+/* The hero's download buttons in the logo's amber, as before, rather than
+   the docs' link blue. */
+.VPHome .VPHeroDownloadButton.VPButton.brand {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--tp-amber-hi), var(--tp-amber));
+  color: var(--tp-ink);
+}
+.VPHome .VPHeroDownloadButton.VPButton.brand:hover { filter: brightness(1.05); color: var(--tp-ink); }
+
+/* "Built with fastframe" goes under the Star and Sponsor row; the theme
+   puts hero.note above it. */
+.VPHome .VPHero .main { display: flex; flex-direction: column; }
+.VPHome .VPHero .main > .VPHeroNote { font-size: 13px; color: var(--vp-c-text-3); }
+
+/* The theme's hero sets the space under it: no more before the shot. */
+.tp .tp-hero { padding-top: 0; }
+.tp .tp-hero-shot { margin-top: 0; }

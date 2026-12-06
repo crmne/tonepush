@@ -1,5 +1,5 @@
 title: TonePush Editor
-tonepush_version: "0.12.1"
+tonepush_version: "0.12.2"
 description: One open-source editor and tone library for Line 6 HX pedals and the StompStation PRO.
 lang: en-US
 timezone: Europe/Berlin
@@ -49,8 +49,23 @@ defaults:
 jekyll_vitepress:
   versions:
     next: true
+  nav_cta:
+    text: Get started
+    url: /getting-started/
   seo:
     page_type: TechArticle
+    software:
+      type: SoftwareApplication
+      name: TonePush
+      category: MultimediaApplication
+      operating_system: Linux, macOS, Windows
+      repository: https://github.com/crmne/tonepush
+      language: Rust
+      license: https://opensource.org/licenses/MIT
+      keywords: [HX Stomp, Helix, HX Edit alternative, StompStation PRO, presets, Linux]
+      download_url: /download/
+      screenshot: /assets/images/social-card.png
+      free: true
     image:
       path: /screenshot.png
       alt: TonePush Editor for Line 6 HX pedals and StompStation PRO
@@ -80,6 +95,15 @@ jekyll_vitepress:
   syntax:
     light_theme: github
     dark_theme: github.dark
+  # The hero name in the logo's amber: its two stops on dark, and the app's
+  # light-theme accent (#a87612) on light, where the bright stop is too pale.
+  tokens:
+    light:
+      "--vp-home-hero-name-color": transparent
+      "--vp-home-hero-name-background": "-webkit-linear-gradient(120deg, #d89a2b 30%, #a87612)"
+    dark:
+      "--vp-home-hero-name-color": transparent
+      "--vp-home-hero-name-background": "-webkit-linear-gradient(120deg, #f3c45c 30%, #d89a2b)"
   footer:
     enabled: true
     show_on_docs: false
