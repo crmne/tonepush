@@ -22,9 +22,9 @@ hero:
   download:
     text: Download TonePush
     link: /download/
-    macos: https://github.com/crmne/tonepush/releases/download/v0.12.2/tonepush-v0.12.2-macos-universal.dmg
-    windows: https://github.com/crmne/tonepush/releases/download/v0.12.2/tonepush-v0.12.2-x86_64-pc-windows-msvc.msi
-    windows_arm: https://github.com/crmne/tonepush/releases/download/v0.12.2/tonepush-v0.12.2-aarch64-pc-windows-msvc.msi
+    macos: https://github.com/crmne/tonepush/releases/download/v{version}/tonepush-v{version}-macos-universal.dmg
+    windows: https://github.com/crmne/tonepush/releases/download/v{version}/tonepush-v{version}-x86_64-pc-windows-msvc.msi
+    windows_arm: https://github.com/crmne/tonepush/releases/download/v{version}/tonepush-v{version}-aarch64-pc-windows-msvc.msi
     linux: /download/#linux
     linux_command: curl -fsSL https://docs.tonepush.rocks/install | sh
     other: {text: All downloads, link: /download/}

@@ -49,6 +49,11 @@ defaults:
 jekyll_vitepress:
   versions:
     next: true
+    # The home page comes from main in every version, so its download
+    # buttons, which name {version} rather than a release, follow the
+    # release each version stands for without waiting for the next tag.
+    overlay:
+      - index.md
   nav_cta:
     text: Get started
     url: /getting-started/
