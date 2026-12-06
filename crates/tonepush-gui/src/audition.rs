@@ -1073,7 +1073,6 @@ impl App {
                                 )
                                 .clicked();
                             }
-                            theme::menu_separator(ui);
                             let note = match &read_only {
                                 Some(firmware) => format!(
                                     "TonePush plays and changes presets on {firmware} but does \

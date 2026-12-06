@@ -980,6 +980,9 @@ pub fn dialog<R>(
         .width(width)
         .padding(0.0)
         .close_button(false)
+        // In the middle of the window, where 0.12.2's dialogs sat, rather
+        // than fastframe's tenth of the way down.
+        .centered()
         .show(ctx, &mut open, |ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             inner = contents.take().map(|contents| contents(ui));
@@ -1272,8 +1275,17 @@ pub fn context_menu_or_key(
     menu(width).id(id).show_context(response, content);
 }
 
-/// A few quiet sentences at the foot of a menu, saying what its choices do.
+/// A few quiet sentences at the foot of a menu, saying what its choices do,
+/// under a line of their own. fastframe-ui draws a separator only before a
+/// row, so a note after one would lose it.
 pub fn menu_note(ui: &mut MenuUi<'_>, words: &str) {
+    let ui = ui.ui();
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 13.0), Sense::hover());
+    ui.painter().hline(
+        (rect.left() + 4.0)..=(rect.right() - 4.0),
+        rect.center().y,
+        Stroke::new(1.0, line()),
+    );
     egui::Frame::new()
         .inner_margin(egui::Margin {
             left: 10,
@@ -1281,7 +1293,7 @@ pub fn menu_note(ui: &mut MenuUi<'_>, words: &str) {
             top: 2,
             bottom: 6,
         })
-        .show(ui.ui(), |ui| {
+        .show(ui, |ui| {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(words)
