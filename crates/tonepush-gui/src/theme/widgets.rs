@@ -1247,7 +1247,8 @@ pub fn menu_submenu<R>(
     text_: &str,
     content: impl FnOnce(&mut MenuUi<'_>) -> R,
 ) -> Option<R> {
-    ui.submenu(menu_row(Some(icon), text_, None::<&str>), content).inner
+    ui.submenu(menu_row(Some(icon), text_, None::<&str>), content)
+        .inner
 }
 
 /// A row's right-click menu that the keyboard opens too (Shift F10):

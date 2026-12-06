@@ -554,7 +554,11 @@ fn fill_width(column: &Column, available: f32, fixed: f32, margin: f32) -> f32 {
 
 /// How tall a row is: the look's, which is the library pane's.
 fn row_height(ui: &Ui) -> f32 {
-    fastframe_ui::tokens(ui.ctx()).shape.metrics.table.row_heights[fastframe_ui::Size::Medium]
+    fastframe_ui::tokens(ui.ctx())
+        .shape
+        .metrics
+        .table
+        .row_heights[fastframe_ui::Size::Medium]
 }
 
 /// How tall this table's header is.
@@ -873,7 +877,9 @@ impl fastframe_ui::TableStyle for PushTable {
         painter.add(egui::Shape::rect_filled(
             track,
             widget.corner_radius,
-            visuals.extreme_bg_color.gamma_multiply(background * bar.opacity),
+            visuals
+                .extreme_bg_color
+                .gamma_multiply(background * bar.opacity),
         ));
         painter.add(egui::Shape::rect_filled(
             handle,
@@ -1320,7 +1326,9 @@ impl fastframe_ui::TableDelegate for Delegate<'_> {
                     .intersect(clip);
                     let hit = ui
                         .interact(stars, self.id.with(("stars", row, col)), Sense::click())
-                        .on_hover_text("Click a star to rate it; click its rating again to clear it");
+                        .on_hover_text(
+                            "Click a star to rate it; click its rating again to clear it",
+                        );
                     if let (Some(star), true) = (under, hit.clicked()) {
                         // The rating it has already, clicked again, is
                         // taken away: the way to say "not rated".
