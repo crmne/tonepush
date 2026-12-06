@@ -1,8 +1,8 @@
-# Shared CLI: gem install native-packages --version 0.14.1
+# Shared CLI: gem install native-packages --version 0.14.3
 ---
 schema: 1
 tool:
-  version: 0.14.1
+  version: 0.14.3
   nfpm: 2.47.0
 nfpm:
   name: tonepush
