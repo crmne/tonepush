@@ -1,8 +1,8 @@
-# Shared CLI: gem install native-packages --version 0.14.3
+# Shared CLI: gem install native-packages --version 0.15.0
 ---
 schema: 1
 tool:
-  version: 0.14.3
+  version: 0.15.0
   nfpm: 2.47.0
 nfpm:
   name: tonepush
@@ -168,6 +168,18 @@ flatpak:
   - --share=ipc
   - --device=all
   - --share=network
+  # The shared Flatpak repository at https://pkgs.plenty.is/flatpak, next
+  # to the apt, dnf and pacman ones and published with them.
+  repository:
+    url: https://pkgs.plenty.is/flatpak
+    name: plenty
+    title: Plenty
+    signing_key: B0B95BF2B3E883399AD408210F7B5D50F63E25E8
+    bucket:
+      endpoint: https://7750c5bde5546d783eb87779b06ea410.r2.cloudflarestorage.com
+      name: pkgs
+      prefix: flatpak
+      region: auto
 release:
   repository: crmne/tonepush
   checksums: checksums.txt
