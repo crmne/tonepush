@@ -1,8 +1,8 @@
-# Shared CLI: gem install native-packages --version 0.15.0
+# Shared CLI: gem install native-packages --version 0.16.1
 ---
 schema: 1
 tool:
-  version: 0.15.0
+  version: 0.16.1
   nfpm: 2.47.0
 nfpm:
   name: tonepush
@@ -160,6 +160,9 @@ flatpak:
   runtime_version: '26.08'
   sdk: org.freedesktop.Sdk
   command: tonepush-gui
+  # The class TonePush's window reports, in the sandbox as outside it, so
+  # docks match it to the renamed desktop entry.
+  startup_wm_class: TonePush
   metainfo: packaging/flatpak/rocks.tonepush.TonePush.metainfo.xml
   runtime_repo: https://dl.flathub.org/repo/flathub.flatpakrepo
   finish_args:
