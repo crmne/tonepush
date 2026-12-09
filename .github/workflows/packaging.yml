@@ -52,7 +52,7 @@ jobs:
   packaging:
     permissions:
       contents: write
-    uses: crmne/native-packages/.github/workflows/package.yml@66a0e80d5f21537600dd6f647912023edd778157 # v0.14.3
+    uses: crmne/native-packages/.github/workflows/package.yml@76cc4b13f7d7cb02bfe69d520b90623bfe9c1f51 # v0.16.1
     with:
       targets: linux-amd64,linux-arm64
       version: ${{ inputs.version || '' }}

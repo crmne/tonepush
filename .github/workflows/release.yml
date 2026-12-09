@@ -105,13 +105,13 @@ jobs:
       # native-packages signs the Windows code (native-packages.yaml,
       # windows.signing) through the Azure CLI sign-in below, once the
       # windows-signing environment names a certificate profile.
-      - uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+      - uses: ruby/setup-ruby@dded702b094698505298fa97dd589e6cd7f0db38 # v1.347.0
         if: runner.os == 'Windows'
         with:
           ruby-version: '4.0'
       - name: Install native-packages
         if: runner.os == 'Windows'
-        run: gem install native-packages --version 0.14.3 --no-document
+        run: gem install native-packages --version 0.16.1 --no-document
       - name: Sign in to Azure for code signing
         if: runner.os == 'Windows' && vars.AZURE_SIGNING_PROFILE != ''
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -177,7 +177,7 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\windows-packages\packages\$packageTarget\msi\*.msi" dist\
           Remove-Item -Recurse $payload
       - name: Attest release packages
-        uses: crmne/native-packages/.github/actions/attest@66a0e80d5f21537600dd6f647912023edd778157 # v0.14.3
+        uses: crmne/native-packages/.github/actions/attest@76cc4b13f7d7cb02bfe69d520b90623bfe9c1f51 # v0.16.1
         with:
           subject-path: |
             dist/*.tar.gz
@@ -236,7 +236,7 @@ jobs:
         with:
           ruby-version: '4.0'
       - name: Install native packaging
-        run: gem install native-packages --version 0.14.3 --no-document
+        run: gem install native-packages --version 0.16.1 --no-document
 
       - name: App bundle
         run: |
@@ -263,7 +263,7 @@ jobs:
           tar czf "dist/$name.tar.gz" -C "$RUNNER_TEMP/signed-portable" "$name"
 
       - name: Attest macOS packages
-        uses: crmne/native-packages/.github/actions/attest@66a0e80d5f21537600dd6f647912023edd778157 # v0.14.3
+        uses: crmne/native-packages/.github/actions/attest@76cc4b13f7d7cb02bfe69d520b90623bfe9c1f51 # v0.16.1
         with:
           subject-path: |
             dist/*.dmg
@@ -485,7 +485,7 @@ jobs:
         env:
           TONEPUSH_UPDATE_SIGNING_KEY: ${{ secrets.TONEPUSH_UPDATE_SIGNING_KEY }}
         run: |
-          gem install native-packages --version 0.14.3 --no-document
+          gem install native-packages --version 0.16.1 --no-document
           native-packages sign-checksums dist/checksums.txt \
             --public-key key/assets/update-public-key.hex \
             --key-env TONEPUSH_UPDATE_SIGNING_KEY
@@ -568,7 +568,7 @@ jobs:
           TONEPUSH_UPDATE_SIGNING_KEY: ${{ secrets.TONEPUSH_UPDATE_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          gem install native-packages --version 0.14.3 --no-document
+          gem install native-packages --version 0.16.1 --no-document
           key="$PWD/assets/update-public-key.hex"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release
           native-packages verify-checksums release/checksums.txt --public-key "$key"
