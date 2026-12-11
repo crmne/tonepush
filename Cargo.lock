@@ -862,7 +862,7 @@ source = "git+https://github.com/crmne/winit?rev=87de1de06e4561e7a77a1f05ab337fb
 [[package]]
 name = "ecolor"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=f10a3930533697a5eabac28981bf559acd6e1f4a#f10a3930533697a5eabac28981bf559acd6e1f4a"
+source = "git+https://github.com/crmne/egui?rev=b6bb69b899a7dac61bda919a47aa95aa10def5c0#b6bb69b899a7dac61bda919a47aa95aa10def5c0"
 dependencies = [
  "bytemuck",
  "emath",
@@ -872,7 +872,7 @@ dependencies = [
 [[package]]
 name = "eframe"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=f10a3930533697a5eabac28981bf559acd6e1f4a#f10a3930533697a5eabac28981bf559acd6e1f4a"
+source = "git+https://github.com/crmne/egui?rev=b6bb69b899a7dac61bda919a47aa95aa10def5c0#b6bb69b899a7dac61bda919a47aa95aa10def5c0"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -909,7 +909,7 @@ dependencies = [
 [[package]]
 name = "egui"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=f10a3930533697a5eabac28981bf559acd6e1f4a#f10a3930533697a5eabac28981bf559acd6e1f4a"
+source = "git+https://github.com/crmne/egui?rev=b6bb69b899a7dac61bda919a47aa95aa10def5c0#b6bb69b899a7dac61bda919a47aa95aa10def5c0"
 dependencies = [
  "accesskit",
  "ahash",
@@ -929,7 +929,7 @@ dependencies = [
 [[package]]
 name = "egui-wgpu"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=f10a3930533697a5eabac28981bf559acd6e1f4a#f10a3930533697a5eabac28981bf559acd6e1f4a"
+source = "git+https://github.com/crmne/egui?rev=b6bb69b899a7dac61bda919a47aa95aa10def5c0#b6bb69b899a7dac61bda919a47aa95aa10def5c0"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -948,7 +948,7 @@ dependencies = [
 [[package]]
 name = "egui-winit"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=f10a3930533697a5eabac28981bf559acd6e1f4a#f10a3930533697a5eabac28981bf559acd6e1f4a"
+source = "git+https://github.com/crmne/egui?rev=b6bb69b899a7dac61bda919a47aa95aa10def5c0#b6bb69b899a7dac61bda919a47aa95aa10def5c0"
 dependencies = [
  "arboard",
  "block2 0.6.2",
@@ -970,7 +970,7 @@ dependencies = [
 [[package]]
 name = "egui_extras"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=f10a3930533697a5eabac28981bf559acd6e1f4a#f10a3930533697a5eabac28981bf559acd6e1f4a"
+source = "git+https://github.com/crmne/egui?rev=b6bb69b899a7dac61bda919a47aa95aa10def5c0#b6bb69b899a7dac61bda919a47aa95aa10def5c0"
 dependencies = [
  "ahash",
  "egui",
@@ -986,7 +986,7 @@ dependencies = [
 [[package]]
 name = "egui_glow"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=f10a3930533697a5eabac28981bf559acd6e1f4a#f10a3930533697a5eabac28981bf559acd6e1f4a"
+source = "git+https://github.com/crmne/egui?rev=b6bb69b899a7dac61bda919a47aa95aa10def5c0#b6bb69b899a7dac61bda919a47aa95aa10def5c0"
 dependencies = [
  "bytemuck",
  "egui",
@@ -999,7 +999,7 @@ dependencies = [
 [[package]]
 name = "egui_kittest"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=f10a3930533697a5eabac28981bf559acd6e1f4a#f10a3930533697a5eabac28981bf559acd6e1f4a"
+source = "git+https://github.com/crmne/egui?rev=b6bb69b899a7dac61bda919a47aa95aa10def5c0#b6bb69b899a7dac61bda919a47aa95aa10def5c0"
 dependencies = [
  "eframe",
  "egui",
@@ -1033,7 +1033,7 @@ checksum = "9e5e8f6c15a24b9a3ee5efec809ccd006d3b30e8b3bb63c39af737c7f87daa1d"
 [[package]]
 name = "emath"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=f10a3930533697a5eabac28981bf559acd6e1f4a#f10a3930533697a5eabac28981bf559acd6e1f4a"
+source = "git+https://github.com/crmne/egui?rev=b6bb69b899a7dac61bda919a47aa95aa10def5c0#b6bb69b899a7dac61bda919a47aa95aa10def5c0"
 dependencies = [
  "bytemuck",
  "serde",
@@ -1100,7 +1100,7 @@ dependencies = [
 [[package]]
 name = "epaint"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=f10a3930533697a5eabac28981bf559acd6e1f4a#f10a3930533697a5eabac28981bf559acd6e1f4a"
+source = "git+https://github.com/crmne/egui?rev=b6bb69b899a7dac61bda919a47aa95aa10def5c0#b6bb69b899a7dac61bda919a47aa95aa10def5c0"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -1127,7 +1127,7 @@ dependencies = [
 [[package]]
 name = "epaint_default_fonts"
 version = "0.38.0"
-source = "git+https://github.com/crmne/egui?rev=f10a3930533697a5eabac28981bf559acd6e1f4a#f10a3930533697a5eabac28981bf559acd6e1f4a"
+source = "git+https://github.com/crmne/egui?rev=b6bb69b899a7dac61bda919a47aa95aa10def5c0#b6bb69b899a7dac61bda919a47aa95aa10def5c0"
 
 [[package]]
 name = "equivalent"
