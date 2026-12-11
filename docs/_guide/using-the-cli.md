@@ -23,13 +23,15 @@ tonepush topology         # the chain as it is wired, one row per branch
 tonepush set 4 Drive 5.0  # set a parameter by name, in displayed units
 tonepush enable 4 off     # bypass a block
 tonepush snapshot 2       # switch snapshot
-tonepush move 4 5         # reorder blocks
+tonepush move 4 5         # move block 4 into the empty slot 5
 tonepush save             # commit the edit buffer; without this, edits are lost
 ```
 
 `save` writes to the loaded preset's own slot and setlist; name an index or pass `--setlist` to save somewhere else.
 
 Preset indices are zero-based within a setlist: index 7 is `03B` on an HX Stomp, with three presets to a bank, and `02D` on an HX Effects, with four. Parameter values are typed in the units HX Edit displays (`5.0` on a knob shown 0..10, `100` on a percentage, `Limit` on a switch) and converted for you.
+
+`move` does what dragging does in HX Edit: the block leaves its slot for an empty one, and moved onto an empty lower lane (blocks 12 to 19 on an HX Stomp) it makes the pedal wire in a split and a Mixer. `move 11 3` moves the split to just before block 3 and `move 20 6` the Mixer to just before block 6. Neither moves past a block on the lower lane (block 12 sits under block 2, block 13 under block 3, and so on): the pedal takes such a move back, so `move` refuses it and says which block to move first, and after a split or Mixer move it reads the preset back to check it held. A move onto a slot that holds a block is refused; it used to swap the two.
 
 ## Backups and files
 

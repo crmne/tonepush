@@ -110,6 +110,9 @@ the channel hello.
 | 40 | `0x1080` | pick a model in the browser; Redo | `{98: block, 100: {23: bool, 25: model, 26: model}}` | `{13: 1, 24: <slot object>}` | [confirmed] |
 | 42 | `0x1080` | click a routing choice on an Input or Output block | `{98: slot, 51: destination}` | nil | [confirmed] |
 | 41 | `0x1080` | click a block's bypass switch | `{98: block, 59: enabled bool}` | nil | [confirmed] |
+| 43 | `0x1080` | drag a block to another slot | `{75: from slot, 76: to slot}` | nil | [confirmed] |
+| 46 | `0x1080` | drag the split, after op78 selects it | `{98: slot it goes before}` | nil | [confirmed] |
+| 47 | `0x1080` | drag the Mixer (join), after op78 selects it | `{98: slot it goes before}` | nil | [confirmed] |
 | 64 | `0x1003` | set which MIDI CC drives an assigned *parameter* | `{98: block, 29: true, 26: 0, 28: param, 71: cc}` | nil | [confirmed] |
 | 76 | `0x1080` | connect | `{}` | `{63: bool, 55: [11 floats]}` - Global EQ | [confirmed] |
 | 78 | `0x1080` | click a block in the signal chain | `{98: block, 26: 0}` | nil | [confirmed] |
@@ -255,6 +258,7 @@ setlist**, not a bank number: the librarian's `05A` is `108: 12`, and 12/3+1 = 5
 | 59 | block enabled (op41) | bool | [confirmed] |
 | 63 | an enable flag; Global EQ on/off in op76, something else in op99 | bool | [inferred] |
 | 68 | notification topic - see §3 | int | [inferred] |
+| 75, 76 | in op43: the slot a block leaves and the slot it lands in | int | [confirmed] |
 | 82 | notification flag, 0 or 1, tracks `68` - see §3 | int | [open] |
 | 83 | in op23: `[int, int]`, stable per preset, changes with the preset - most likely DSP usage in hundredths of a percent per core | array | [inferred] |
 | 92 | in op23, always 0 | int | [open] |
@@ -301,6 +305,8 @@ perfectly stable across all three captures. **[confirmed]**
 | 49 | 0 | 5 | 10 | `{98}` | slot rebuilt (op40) | [confirmed] |
 | 49 | 0 | 5 | 17 | `{98, 59}` | bypass changed | [confirmed] |
 | 49 | 0 | 5 | 47 | nil | emitted with 49/10 on every op40 | [confirmed] |
+| 49 | 0 | 5 | 13 | `{75, 76}` | a block moved (op43) | [confirmed] |
+| 26 | 0 | 4 | 7, 8, 9 | `{56: 0, 121: 1, 53: split before, 54: join before}` | the split (7) or the Mixer (8) moved (op46, op47); all three when a move onto an empty lower lane wires them in | [confirmed] |
 
 `82` and `68` are both functions of the message: `68 ∈ {1,3}` always came with
 `82: 1`, `68 ∈ {5,6,9,10}` always with `82: 0`. What either field *means*

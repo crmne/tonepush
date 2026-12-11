@@ -190,7 +190,7 @@ tonepush topology         # the chain as it is wired, one row per branch
 tonepush set 4 Drive 5.0  # set a parameter by name, in displayed units
 tonepush enable 4 off     # bypass a block
 tonepush snapshot 2       # switch snapshot
-tonepush move 4 5         # reorder blocks
+tonepush move 4 5         # move block 4 into the empty slot 5
 tonepush save             # commit the edit buffer; without this, edits are lost
 tonepush backup tone.bin  # the loaded preset, byte for byte
 tonepush restore tone.bin # and back again
