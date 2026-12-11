@@ -687,6 +687,45 @@ fn routing_an_input_round_trips() {
     assert_healthy(&mut session, "a routing round trip");
 }
 
+/// A device with its own input menu (an HX Stomp's Main L/R, Return L/R and
+/// USB 5/6) stores each of its values as sent, and the input goes back to
+/// where it was. Edits the loaded preset's edit buffer only; a device on the
+/// generic menu skips.
+#[test]
+#[ignore = "needs an HX device"]
+fn every_entry_of_a_devices_own_input_menu_round_trips() {
+    let Some(mut session) = device() else { return };
+    let Some(menu) = session.profile.input_menu else {
+        eprintln!("SKIPPED: this device uses the generic input menu");
+        return;
+    };
+
+    let before = session.read_preset().expect("read");
+    let Some(input) = before.layout().paths.first().and_then(|p| p.input) else {
+        eprintln!("SKIPPED: no input slot");
+        return;
+    };
+    let was = before.routing(input).expect("input routed somewhere");
+
+    for &(value, name) in menu {
+        session
+            .set_routing(input as i64, value)
+            .unwrap_or_else(|e| panic!("routing to {name}: {e}"));
+        assert_eq!(
+            session.read_preset().expect("read back").routing(input),
+            Some(value),
+            "{name}"
+        );
+    }
+
+    session.set_routing(input as i64, was).expect("restoring");
+    assert_eq!(
+        session.read_preset().expect("read").routing(input),
+        Some(was)
+    );
+    assert_healthy(&mut session, "the device's own input menu");
+}
+
 /// Writing the preset document must complete before the next write begins.
 ///
 /// The wait is on notification 20: the device answers a write with "accepted"
