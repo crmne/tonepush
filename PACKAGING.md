@@ -196,7 +196,6 @@ Configured packaging destinations (publication is a separate step):
 | Arch AUR | Configured | `tonepush`, `tonepush-bin` and `tonepush-git` templates live in `packaging/arch/`. |
 | Homebrew | Configured | The `tonepush` cask (the app, from the DMG) and the `tonepush` formula (the universal binaries) in `crmne/homebrew-tap`; templates live in `packaging/homebrew/`. |
 | Plenty package repository | Configured | Signed apt, dnf, zypper and pacman repositories at pkgs.plenty.is, which `docs/install` adds. Published for stable releases while `PUBLISH_HOSTED` is true. |
-| Fedora COPR | Retired | `paolino/tonepush` is no longer offered to users; Fedora installs from pkgs.plenty.is. |
 | Flatpak bundle | Configured | `rocks.tonepush.TonePush`, a release asset built by native-packages (below). |
 | Flathub | Planned, by hand | The maintainer writes and submits the manifest by hand: Flathub's policy forbids AI-generated or AI-assisted submissions. |
 | winget | Configured | `crmne.TonePush` in microsoft/winget-pkgs, from the manifests in `packaging/winget/` (below). |
@@ -223,25 +222,6 @@ grant that reaches both the HX pedals' raw USB and the StompStation PRO's serial
 port. Files go through the file chooser portal. A Flatpak cannot install the
 udev rule, and the sandbox cannot see the host's, so the connect page tells
 Flatpak users to add it by hand rather than reporting it missing.
-
-## Fedora COPR
-
-`packaging/rpm/tonepush.spec` builds TonePush from its release source for the
-[paolino/tonepush](https://copr.fedorainfracloud.org/coprs/paolino/tonepush/)
-COPR. Fill in `@VERSION@` and `@DATE@` (in RPM changelog form, such as
-`Tue Nov 03 2026`), then build a source RPM and submit it. Cargo fetches the
-locked dependencies during the build, so the COPR project has network access
-turned on for builds. Fedora 44 and newer ship a new enough Rust. Submissions
-are a manual maintainer step that needs a COPR API token: `~/.config/copr`,
-also in 1Password as "Fedora COPR API". `copr-cli` is not packaged for Arch,
-so run it from a Fedora container with the config mounted read-only.
-
-```sh
-sed -e "s/@VERSION@/X.Y.Z/g" -e "s/@DATE@/$(LC_ALL=C date '+%a %b %d %Y')/" \
-  packaging/rpm/tonepush.spec > tonepush.spec
-spectool -g -R tonepush.spec && rpmbuild -bs tonepush.spec
-copr-cli build paolino/tonepush ~/rpmbuild/SRPMS/tonepush-X.Y.Z-1.*.src.rpm
-```
 
 ## winget
 
