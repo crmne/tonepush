@@ -138,8 +138,8 @@ under [Other distributions](#other-distributions) to reach the pedal.
 - [tonepush-v{{ v }}-x86_64-unknown-linux-gnu.tar.gz]({{ base }}/tonepush-v{{ v }}-x86_64-unknown-linux-gnu.tar.gz)
 - [tonepush-v{{ v }}-aarch64-unknown-linux-gnu.tar.gz]({{ base }}/tonepush-v{{ v }}-aarch64-unknown-linux-gnu.tar.gz)
 
-Unpack it, put the two binaries on your PATH, and install the packaged udev
-rule so you can open the device without root:
+Unpack it and put the two binaries on your PATH. They need glibc 2.39 or
+newer. Install the packaged udev rule so you can open the device without root:
 
 ```sh
 sudo install -m644 packaging/udev/70-line6-hx.rules /etc/udev/rules.d/
