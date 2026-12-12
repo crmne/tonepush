@@ -95,6 +95,10 @@ pub mod key {
     /// Low and high ends of a controller's travel, normalised 0..1.
     pub const ASSIGN_MIN: i64 = 72;
     pub const ASSIGN_MAX: i64 = 73;
+    /// The slot a block leaves, on a move-block request.
+    pub const MOVE_FROM: i64 = 75;
+    /// And the slot it lands in.
+    pub const MOVE_TO: i64 = 76;
     /// The same number as [`CC`], and what it means depends on which shape of
     /// assignment message it is in. **[confirmed]**
     ///
@@ -229,6 +233,16 @@ pub mod op {
     pub const SELECT_BLOCK: i64 = 78;
     /// `{92: index}` - switch snapshot.
     pub const SELECT_SNAPSHOT: i64 = 88;
+    /// `{75: from slot, 76: to slot}` - move a block, as a drag in HX Edit
+    /// does. Onto an empty lower lane the device wires in the split and the
+    /// Mixer itself.
+    pub const MOVE_BLOCK: i64 = 43;
+    /// `{98: slot}` - move the split to sit just before that slot of the main
+    /// line. HX Edit selects the split first.
+    pub const MOVE_SPLIT: i64 = 46;
+    /// `{98: slot}` - move the join (the Mixer) the same way. HX Edit selects
+    /// the join first.
+    pub const MOVE_JOIN: i64 = 47;
 
     // ------------------------------------------------------ addressed slots ---
     // The fast path, read off HX Edit's own backup, restore and library exports

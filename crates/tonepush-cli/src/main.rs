@@ -301,9 +301,14 @@ enum Cmd {
         #[arg(value_parser = one_based_i64)]
         number: i64,
     },
-    /// Move a block along the chain, by position as shown in `tonepush chain`.
+    /// Move a block to an empty slot, by position as shown in `tonepush chain`.
     ///
-    /// Writes the whole preset back, which is untested against hardware.
+    /// Sends what dragging it in HX Edit sends: the block leaves its slot and
+    /// lands in the other, and moved onto an empty lower lane the pedal wires
+    /// in the split and the Mixer. Moving 11 (the split) or 20 (the Mixer)
+    /// moves where the path divides or meets again: `move 11 3` splits just
+    /// before block 3. Neither moves past a block on the lower lane, which
+    /// the pedal would take back. Slot numbers are an HX Stomp's.
     Move {
         #[arg(value_parser = one_based_i64)]
         from: i64,
@@ -1161,14 +1166,188 @@ fn load_ir(session: &mut hx_usb::Session, slot: i64, file: &std::path::Path) -> 
     Ok(())
 }
 
-fn move_block(session: &mut hx_usb::Session, from: i64, to: i64) -> Result<()> {
-    let mut preset = session.read_preset()?;
-    if !preset.swap_slots((from - 1) as usize, (to - 1) as usize) {
-        bail!("no block at position {from} or {to}; try `tonepush chain`");
+/// What `move` sends, by what is at the slot it moves.
+#[derive(Debug, PartialEq, Eq)]
+enum Move {
+    /// A block: opcode 43.
+    Block,
+    /// The split: opcode 46.
+    Split,
+    /// The join, which HX Edit calls the Mixer: opcode 47.
+    Join,
+}
+
+/// Check a move against the loaded chain before anything is sent, and say
+/// which request it is. Slots are zero-based here.
+///
+/// A block moves only onto an empty slot: what the pedal does with an
+/// occupied one has not been captured. The split and the Mixer move only on
+/// a path that divides, along its main line, and never past each other.
+///
+/// Nor past a block of the lower lane. Its slots sit in the main line's
+/// columns, the first under the main line's first, and a split placed after
+/// the column of the lane's first block, or a Mixer at or before the column
+/// of its last, is answered with status 0 and then put back by the pedal.
+/// That rests on two layouts on one HX Stomp at firmware 3.80: with the lower
+/// block in column 1 the pedal undid a split moved to 2 or 3; with it in
+/// column 3 the split went to 2 and 3 and the Mixer to 5, as HX Edit 3.82
+/// moved them with a lower block in column 2.
+fn plan_move(preset: &hx_proto::Preset, from: usize, to: usize) -> Result<Move> {
+    use hx_proto::preset::Kind;
+    let (shown_from, shown_to) = (from + 1, to + 1);
+    let slot = |at: usize| {
+        preset
+            .slots
+            .get(at)
+            .with_context(|| format!("no block {}; try `tonepush chain`", at + 1))
+    };
+    let (moving, target) = (slot(from)?, slot(to)?);
+    if from == to {
+        bail!("block {shown_from} is already there");
     }
-    session.write_preset(&preset)?;
-    println!("moved block {from} to {to}");
+    match moving.kind {
+        Kind::Block | Kind::Empty => {
+            if moving.model.is_none() {
+                bail!("block {shown_from} is empty; there is nothing to move");
+            }
+            if !matches!(target.kind, Kind::Block | Kind::Empty) {
+                bail!("block {shown_to} is not a place for a block; try `tonepush topology`");
+            }
+            if target.model.is_some() {
+                bail!(
+                    "block {shown_to} already holds a block; clear it or move it first \
+                     (a move onto an occupied slot is not supported)"
+                );
+            }
+            Ok(Move::Block)
+        }
+        Kind::Split | Kind::Join => {
+            let layout = preset.layout();
+            let path = layout
+                .paths
+                .iter()
+                .find(|p| p.split == Some(from) || p.join == Some(from))
+                .context("this junction belongs to no path")?;
+            if path.lanes.is_empty() {
+                bail!(
+                    "the lower lane is empty, so the path does not divide; \
+                     move a block onto it first"
+                );
+            }
+            let (Some(input), Some(output)) = (path.input, path.output) else {
+                bail!("this path has no input or output");
+            };
+            if !(input < to && to <= output) {
+                bail!(
+                    "the {} goes before a block on the main line, {} to {}",
+                    if moving.kind == Kind::Split {
+                        "split"
+                    } else {
+                        "Mixer"
+                    },
+                    input + 2,
+                    output + 1
+                );
+            }
+            // The lower lane's blocks, each with the main-line slot it sits
+            // under: the lane's first slot is under the slot after the input.
+            // Counted in the same flattened slots as `to`, so a second path,
+            // whose input is not slot 0, compares like the first.
+            let lower: Vec<(usize, usize)> = path
+                .lanes
+                .iter()
+                .filter(|lane| lane.branch > 0)
+                .flat_map(|lane| {
+                    lane.blocks
+                        .iter()
+                        .map(|&b| (b, input + 1 + b - lane.span.start))
+                })
+                .collect();
+            let in_the_way = if moving.kind == Kind::Split {
+                lower.iter().find(|&&(_, column)| to > column)
+            } else {
+                lower.iter().rev().find(|&&(_, column)| to <= column)
+            };
+            if let Some(&(block, column)) = in_the_way {
+                bail!(
+                    "block {} on the lower lane sits under block {}, and the {} cannot go \
+                     past it; move that block first",
+                    block + 1,
+                    column + 1,
+                    if moving.kind == Kind::Split {
+                        "split"
+                    } else {
+                        "Mixer"
+                    },
+                );
+            }
+            if moving.kind == Kind::Split {
+                if let Some(join) = path.join.and_then(|j| preset.attach_of(j)) {
+                    if to >= join {
+                        bail!(
+                            "the split has to stay before the Mixer, which is before block {}",
+                            join + 1
+                        );
+                    }
+                }
+                Ok(Move::Split)
+            } else {
+                if let Some(split) = path.split.and_then(|s| preset.attach_of(s)) {
+                    if to <= split {
+                        bail!(
+                            "the Mixer has to stay after the split, which is before block {}",
+                            split + 1
+                        );
+                    }
+                }
+                Ok(Move::Join)
+            }
+        }
+        _ => bail!("block {shown_from} cannot be moved; only blocks, the split and the Mixer move"),
+    }
+}
+
+fn move_block(session: &mut hx_usb::Session, from: i64, to: i64) -> Result<()> {
+    let preset = session.read_preset()?;
+    let (slot, target) = (from - 1, to - 1);
+    match plan_move(&preset, slot as usize, target as usize)? {
+        Move::Block => {
+            session.move_block(slot, target)?;
+            println!("moved block {from} to {to}");
+        }
+        Move::Split => {
+            session.move_split(slot, target)?;
+            junction_landed(&session.read_preset()?, slot as usize, target as usize)?;
+            println!("the path now splits before block {to}");
+        }
+        Move::Join => {
+            session.move_join(slot, target)?;
+            junction_landed(&session.read_preset()?, slot as usize, target as usize)?;
+            println!("the lanes now meet before block {to}");
+        }
+    }
     Ok(())
+}
+
+/// Whether the split or the Mixer at `junction` now sits before `target`, as
+/// read back after moving it. The pedal answers a junction move it does not
+/// make with status 0 as well, so the read-back is what tells.
+fn junction_landed(preset: &hx_proto::Preset, junction: usize, target: usize) -> Result<()> {
+    let what = match preset.slots.get(junction).map(|s| s.kind) {
+        Some(hx_proto::preset::Kind::Split) => "split",
+        _ => "Mixer",
+    };
+    match preset.attach_of(junction) {
+        Some(at) if at == target => Ok(()),
+        Some(at) => bail!(
+            "the pedal accepted the move but left the {what} before block {}",
+            at + 1
+        ),
+        None => bail!(
+            "the {what} is gone from block {}; try `tonepush topology`",
+            junction + 1
+        ),
+    }
 }
 
 fn export_to_file(session: &mut hx_usb::Session, file: &std::path::Path) -> Result<()> {
@@ -2339,6 +2518,99 @@ mod tests {
         }
         assert!(Cli::try_parse_from(["tonepush", "assign-range", "1", "0", "0"]).is_ok());
         assert!(Cli::try_parse_from(["tonepush", "assign-range", "1", "0", "1"]).is_ok());
+    }
+
+    /// The fixture's chain, with block 7 moved onto the lower lane and the
+    /// path split before block 3 and joined before block 8, the way the
+    /// pedal wires it.
+    fn divided() -> hx_proto::Preset {
+        let mut preset =
+            hx_proto::Preset::parse(include_bytes!("../../hx-proto/tests/preset.bin")).unwrap();
+        assert!(preset.swap_slots(6, 12));
+        assert!(preset.set_attach(10, 2));
+        assert!(preset.set_attach(19, 7));
+        assert_eq!(preset.layout().paths[0].lanes.len(), 2, "the path divides");
+        preset
+    }
+
+    /// `move` sends 43 for a block, 46 for the split and 47 for the Mixer,
+    /// by what is at the slot it moves. Slots here are zero-based.
+    #[test]
+    fn a_move_picks_its_request_by_what_it_moves() {
+        let preset = divided();
+        assert_eq!(plan_move(&preset, 1, 7).unwrap(), Move::Block);
+        // Onto the lower lane, empty or not yet used.
+        assert_eq!(plan_move(&preset, 1, 13).unwrap(), Move::Block);
+        assert_eq!(plan_move(&preset, 10, 1).unwrap(), Move::Split);
+        assert_eq!(plan_move(&preset, 19, 9).unwrap(), Move::Join);
+    }
+
+    #[test]
+    fn a_move_the_pedal_has_not_been_seen_to_take_is_refused() {
+        let preset = divided();
+        // Onto an occupied slot: HX Edit's answer to that is not captured.
+        let occupied = plan_move(&preset, 1, 2).unwrap_err().to_string();
+        assert!(occupied.contains("already holds a block"), "{occupied}");
+        // Nothing to move, nowhere to put it, or no such slot.
+        assert!(plan_move(&preset, 7, 8).is_err());
+        assert!(plan_move(&preset, 1, 9).is_err());
+        assert!(plan_move(&preset, 0, 7).is_err());
+        assert!(plan_move(&preset, 1, 1).is_err());
+        assert!(plan_move(&preset, 1, 20).is_err());
+        // The split and the Mixer stay on the main line and in order.
+        assert!(plan_move(&preset, 10, 0).is_err());
+        assert!(plan_move(&preset, 10, 12).is_err());
+        assert!(plan_move(&preset, 10, 7).is_err());
+        assert!(plan_move(&preset, 19, 2).is_err());
+        assert!(plan_move(&preset, 19, 10).is_err());
+    }
+
+    /// With nothing on the lower lane HX Edit shows no split to drag, and a
+    /// split attached over an empty branch is what the pedal settles by
+    /// wiping the edit buffer.
+    #[test]
+    fn the_split_does_not_move_on_a_path_that_does_not_divide() {
+        let preset =
+            hx_proto::Preset::parse(include_bytes!("../../hx-proto/tests/preset.bin")).unwrap();
+        let refused = plan_move(&preset, 10, 3).unwrap_err().to_string();
+        assert!(refused.contains("lower lane is empty"), "{refused}");
+        assert!(plan_move(&preset, 19, 5).is_err());
+    }
+
+    /// The pedal puts back a split moved past the column of the lower lane's
+    /// first block, and a Mixer moved to or before the column of its last, so
+    /// neither is sent. In `divided` block 13 sits under block 3.
+    #[test]
+    fn a_junction_does_not_move_past_a_block_of_the_lower_lane() {
+        let mut preset = divided();
+        assert!(preset.set_attach(10, 1));
+
+        assert_eq!(plan_move(&preset, 10, 2).unwrap(), Move::Split);
+        let split = plan_move(&preset, 10, 3).unwrap_err().to_string();
+        assert!(
+            split.contains("block 13 on the lower lane sits under block 3"),
+            "{split}"
+        );
+        assert!(split.contains("move that block first"), "{split}");
+
+        assert_eq!(plan_move(&preset, 19, 3).unwrap(), Move::Join);
+        let mixer = plan_move(&preset, 19, 2).unwrap_err().to_string();
+        assert!(mixer.contains("the Mixer cannot go past it"), "{mixer}");
+    }
+
+    /// A junction move counts once the preset reads back with the junction
+    /// where it was sent, because the pedal answers one it undoes with
+    /// status 0 too.
+    #[test]
+    fn a_junction_move_counts_only_once_it_reads_back() {
+        let preset = divided();
+        assert!(junction_landed(&preset, 10, 2).is_ok());
+        assert!(junction_landed(&preset, 19, 7).is_ok());
+
+        let split = junction_landed(&preset, 10, 1).unwrap_err().to_string();
+        assert!(split.contains("left the split before block 3"), "{split}");
+        let mixer = junction_landed(&preset, 19, 5).unwrap_err().to_string();
+        assert!(mixer.contains("left the Mixer before block 8"), "{mixer}");
     }
 
     /// A pedal that answers every request with an empty success and keeps
