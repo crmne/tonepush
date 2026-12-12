@@ -99,8 +99,21 @@ those opcodes are inert on an HX Stomp.
 
 ## Installing
 
-Grab a binary from the [releases page](https://github.com/crmne/tonepush/releases)
-for macOS, Windows and Linux, x86-64 and arm64, or build from source:
+On Linux and macOS, run:
+
+```sh
+curl -fsSL https://docs.tonepush.rocks/install | sh
+```
+
+On Linux it adds Plenty's signed package repository and installs TonePush,
+with the `tonepush` command-line tool and the udev rule, so it updates with
+your system; on a Mac it uses Homebrew. On Windows, run
+`winget install crmne.TonePush` or the installer from the
+[Download page](https://docs.tonepush.rocks/download/#windows). If none of
+that fits, the Download page has
+[every other way to install](https://docs.tonepush.rocks/download/#if-the-installer-doesnt-work).
+
+To build from source instead:
 
 ```sh
 ./install.sh
@@ -129,9 +142,9 @@ archive update themselves. A new version on the same major release downloads
 in the background and installs the next time TonePush starts. If it does not
 start, the old one comes back. **Restart to update** installs it right away. A
 new major version waits for you, and so does every version once
-**Install updates automatically** is off. Copies installed with Homebrew, the
-AUR, the COPR or a .deb/.rpm are left to that package manager, and the
-settings show the command that updates them, with a **Copy** button. The
+**Install updates automatically** is off. Copies installed with the install
+command, Homebrew, the AUR or a .deb/.rpm are left to that package manager, and
+the settings show the command that updates them, with a **Copy** button. The
 Flatpak bundle updates by installing the next version's bundle.
 
 ### Crash reports

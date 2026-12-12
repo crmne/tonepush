@@ -138,7 +138,7 @@ refuse_linux() {
   die "there's no TonePush package for ${PRETTY_NAME:-${ID:-this Linux}} yet, so nothing was installed." \
     "Packages are for Debian, Ubuntu, Fedora, openSUSE and Arch Linux, and the distributions built on them." \
     "" \
-    "The Flatpak and the AppImage run on most others: $DOWNLOADS#linux"
+    "The Flatpak and the AppImage run on most others: $DOWNLOADS#flatpak"
 }
 
 install_apt() {
@@ -252,7 +252,7 @@ install_linux() {
     die "TonePush's packages need glibc $GLIBC_FLOOR or newer, and ${PRETTY_NAME:-this Linux} has ${have:-another C library}, so nothing was installed." \
       "Debian 12 and other releases from before 2024 are too old; Ubuntu 24.04, Debian 13, Fedora 40 and newer are fine." \
       "" \
-      "The Flatpak brings its own libraries and runs here: $DOWNLOADS#linux"
+      "The Flatpak brings its own libraries and runs here: $DOWNLOADS#flatpak"
   fi
   command -v "$pm" >/dev/null 2>&1 || [ -n "$DRY_RUN" ] || refuse_linux
   "install_$pm"

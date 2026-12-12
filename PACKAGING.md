@@ -195,7 +195,8 @@ Configured packaging destinations (publication is a separate step):
 |---|---|---|
 | Arch AUR | Configured | `tonepush`, `tonepush-bin` and `tonepush-git` templates live in `packaging/arch/`. |
 | Homebrew | Configured | The `tonepush` cask (the app, from the DMG) and the `tonepush` formula (the universal binaries) in `crmne/homebrew-tap`; templates live in `packaging/homebrew/`. |
-| Fedora COPR | Configured | `paolino/tonepush`, built from the release source with `packaging/rpm/tonepush.spec` (below). |
+| Plenty package repository | Configured | Signed apt, dnf, zypper and pacman repositories at pkgs.plenty.is, which `docs/install` adds. Published for stable releases while `PUBLISH_HOSTED` is true. |
+| Fedora COPR | Retired | `paolino/tonepush` is no longer offered to users; Fedora installs from pkgs.plenty.is. |
 | Flatpak bundle | Configured | `rocks.tonepush.TonePush`, a release asset built by native-packages (below). |
 | Flathub | Planned, by hand | The maintainer writes and submits the manifest by hand: Flathub's policy forbids AI-generated or AI-assisted submissions. |
 | winget | Configured | `crmne.TonePush` in microsoft/winget-pkgs, from the manifests in `packaging/winget/` (below). |
