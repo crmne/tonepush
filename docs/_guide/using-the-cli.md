@@ -54,6 +54,8 @@ tonepush rename 7 "New Name"
 tonepush ir-load 1 cab.wav
 ```
 
+`route` matches the name you type against the device's own menu. An HX Stomp's input offers `Main L/R`, `Return L/R` and `USB 5/6`, as HX Edit shows them there, and `topology` prints the same names; other devices, and a Stomp's outputs, use HX Edit's general Helix menus.
+
 ## Footswitches and controllers
 
 ```sh
