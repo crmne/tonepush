@@ -86,6 +86,76 @@ fn assert_reconnectable(after: &str) {
     assert_healthy(&mut session, after);
 }
 
+/// The session of a test that edits the loaded preset, which puts the edit
+/// buffer back as it was if the test fails before its own undo.
+///
+/// A read-back that times out or an assertion that fails would otherwise
+/// leave the loaded preset changed. On a panic this writes the document read
+/// before the edit back to the edit buffer. It never reloads the stored
+/// preset, which would throw away edits the user had not saved. If that write
+/// fails too, the document is kept in a file `tonepush restore` takes, and
+/// the path is printed.
+struct EditBuffer<'a> {
+    session: &'a mut Session,
+    /// The edit buffer before the test, as `tonepush backup` writes it.
+    original: Vec<u8>,
+}
+
+impl<'a> EditBuffer<'a> {
+    fn keep(session: &'a mut Session, before: &hx_proto::Preset) -> Self {
+        Self {
+            session,
+            original: before.encode(),
+        }
+    }
+}
+
+impl std::ops::Deref for EditBuffer<'_> {
+    type Target = Session;
+    fn deref(&self) -> &Session {
+        self.session
+    }
+}
+
+impl std::ops::DerefMut for EditBuffer<'_> {
+    fn deref_mut(&mut self) -> &mut Session {
+        self.session
+    }
+}
+
+impl Drop for EditBuffer<'_> {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            return;
+        }
+        let restored = hx_proto::Preset::parse(&self.original)
+            .ok_or_else(|| "our own encoding did not parse".to_string())
+            .and_then(|preset| {
+                self.session
+                    .write_preset(&preset)
+                    .map_err(|e| e.to_string())
+            });
+        let Err(e) = restored else {
+            eprintln!("the test failed; the edit buffer is restored");
+            return;
+        };
+        let file =
+            std::env::temp_dir().join(format!("tonepush-edit-buffer-{}.bin", std::process::id()));
+        match std::fs::write(&file, &self.original) {
+            Ok(()) => eprintln!(
+                "the test failed and restoring the edit buffer failed too ({e}); \
+                 restore it with `tonepush restore {}`",
+                file.display()
+            ),
+            Err(w) => eprintln!(
+                "the test failed, restoring the edit buffer failed ({e}) \
+                 and keeping a copy in {} failed ({w})",
+                file.display()
+            ),
+        }
+    }
+}
+
 #[test]
 #[ignore = "needs an HX device"]
 fn reading_repeatedly_is_safe() {
@@ -463,6 +533,7 @@ fn moving_a_block_and_back_round_trips() {
     };
     let model = before.slots[from].model;
 
+    let mut session = EditBuffer::keep(&mut session, &before);
     session.move_block(from as i64, to as i64).expect("op 43");
     let moved = session.read_preset().expect("read back");
     assert_eq!(moved.slots[to].model, model, "the block did not arrive");
@@ -506,11 +577,13 @@ fn moving_the_split_and_the_mixer_and_back_round_trips() {
         before.attach_of(split).expect("split attach"),
         before.attach_of(join).expect("join attach"),
     );
+    // The main-line slot each lower-lane block sits under, counted in the
+    // same flattened slots as `input`, `output` and the attach points.
     let columns: Vec<usize> = path
         .lanes
         .iter()
         .filter(|lane| lane.branch > 0)
-        .flat_map(|lane| lane.blocks.iter().map(|&b| b + 1 - lane.span.start))
+        .flat_map(|lane| lane.blocks.iter().map(|&b| input + 1 + b - lane.span.start))
         .collect();
     let (first, last) = (
         *columns.iter().min().unwrap(),
@@ -523,6 +596,7 @@ fn moving_the_split_and_the_mixer_and_back_round_trips() {
         (split, split_at, split_to, "split"),
         (join, join_at, join_to, "Mixer"),
     ];
+    let mut session = EditBuffer::keep(&mut session, &before);
     for (junction, was, to, what) in moves {
         let Some(to) = to else {
             eprintln!("SKIPPED: nowhere to move the {what} to in this layout");

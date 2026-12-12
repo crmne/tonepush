@@ -1249,12 +1249,19 @@ fn plan_move(preset: &hx_proto::Preset, from: usize, to: usize) -> Result<Move> 
                     output + 1
                 );
             }
-            // The lower lane's blocks, each with the column it sits in.
+            // The lower lane's blocks, each with the main-line slot it sits
+            // under: the lane's first slot is under the slot after the input.
+            // Counted in the same flattened slots as `to`, so a second path,
+            // whose input is not slot 0, compares like the first.
             let lower: Vec<(usize, usize)> = path
                 .lanes
                 .iter()
                 .filter(|lane| lane.branch > 0)
-                .flat_map(|lane| lane.blocks.iter().map(|&b| (b, b + 1 - lane.span.start)))
+                .flat_map(|lane| {
+                    lane.blocks
+                        .iter()
+                        .map(|&b| (b, input + 1 + b - lane.span.start))
+                })
                 .collect();
             let in_the_way = if moving.kind == Kind::Split {
                 lower.iter().find(|&&(_, column)| to > column)
