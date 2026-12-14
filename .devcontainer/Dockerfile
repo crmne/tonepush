@@ -4,7 +4,7 @@
 # The Ruby extension needs Ruby's headers and libclang for rb-sys. Builds for
 # amd64 and arm64. Keep the toolchain in step with rust-toolchain.toml, and the
 # packages with the GUI build dependencies in .github/workflows/ci.yml.
-FROM rust:1.100.0-bookworm
+FROM rust:1.100.1-bookworm
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
