@@ -31,6 +31,31 @@ pub use hxb::{
 pub use inspect::{inspect, ChainContent, OutputTarget, Tone, ToneBlock};
 pub use write::{to_hlx, to_hlx_for_device, Written};
 
+pub const NAM_LITE_ID: u32 = 555;
+pub const NAM_LITE_MODEL_PARAM: usize = 6;
+const NAM_LITE_CATALOG_ID: &str = "TonePush_NAMA2Lite";
+/// What a NAM A2 Lite block costs, in HX Edit's units: the `--dsp-cost 2275`
+/// its firmware build declares, where the model whose number it takes lists
+/// 10.0. Measured on an HX Stomp, as PROTOCOL.md describes.
+const NAM_LITE_LOAD: f32 = 22.75;
+
+/// The mod stores a one-based IR slot as a float and truncates it on playback.
+pub fn nam_lite_slot(values: &[f32]) -> Option<i64> {
+    let value = *values.get(NAM_LITE_MODEL_PARAM)?;
+    (value.is_finite() && (1.0..129.0).contains(&value)).then_some(value as i64)
+}
+
+pub fn nam_lite_label(values: &[f32], irs: &[(i64, String)]) -> String {
+    let Some(slot) = nam_lite_slot(values) else {
+        return "NAM A2 Lite (no capture)".into();
+    };
+    irs.iter()
+        .find(|(index, _)| *index == slot - 1)
+        .map(|(_, name)| name.trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| format!("NAM A2 Lite (slot {slot})"))
+}
+
 /// The key of HX Edit's footswitch LED colour list, for [`Catalog::menu`].
 /// Index 0 is Auto Color, which the protocol reaches by its own opcode.
 pub const FOOTSWITCH_LED: &str = "footswitchLED";
@@ -261,12 +286,135 @@ impl Catalog {
     /// Load from wherever HX Edit is installed.
     pub fn load() -> Result<Catalog, Error> {
         let dir = resources_dir().ok_or_else(|| Error::NotInstalled(default_resources()))?;
-        Catalog::load_from(&dir)
+        let mut catalog = Catalog::load_from(&dir)?;
+        if std::env::var_os("TONEPUSH_HX_NAM_LITE").as_deref() == Some(std::ffi::OsStr::new("1")) {
+            catalog.enable_nam_lite();
+        }
+        Ok(catalog)
     }
 
     /// Load from an explicit resources directory.
     pub fn load_from(dir: &Path) -> Result<Catalog, Error> {
         load::catalog(dir)
+    }
+
+    fn enable_nam_lite(&mut self) {
+        let Some(symbol) = self.symbol(NAM_LITE_ID) else {
+            return;
+        };
+        let Some(donor) = self.model_number(NAM_LITE_ID) else {
+            return;
+        };
+        let mut model = donor.clone();
+        let controls = [
+            ("Input", Kind::Continuous, 0.0, 1.0, 0.5, Some("nam_knob")),
+            ("Treble", Kind::Continuous, 0.0, 1.0, 0.5, Some("nam_knob")),
+            ("Output", Kind::Continuous, 0.0, 1.0, 0.5, Some("nam_knob")),
+            ("Polarity", Kind::Enum, 0.0, 1.0, 0.0, Some("nam_polarity")),
+            ("Bass", Kind::Continuous, 0.0, 1.0, 0.5, Some("nam_knob")),
+            ("Mid", Kind::Continuous, 0.0, 1.0, 0.5, Some("nam_knob")),
+            ("Model", Kind::Continuous, 1.0, 128.0, 1.0, Some("nam_slot")),
+            (
+                "Mid Freq",
+                Kind::Continuous,
+                150.0,
+                3000.0,
+                650.0,
+                Some("nam_hz"),
+            ),
+            ("Q", Kind::Enum, 0.0, 2.0, 0.0, Some("nam_q")),
+            (
+                "High Cut",
+                Kind::Continuous,
+                0.0,
+                1.0,
+                1.0,
+                Some("nam_knob"),
+            ),
+        ];
+        if symbol.symbol != "HD2_DistXenomorphFuzzMono" || symbol.parameters.len() != controls.len()
+        {
+            return;
+        }
+        model.id = NAM_LITE_CATALOG_ID.into();
+        model.name = "NAM A2 Lite".into();
+        model.stereo = false;
+        model.image = None;
+        model.loads = Loads {
+            mono: Some(NAM_LITE_LOAD),
+            ..Loads::default()
+        };
+        model.params = symbol
+            .parameters
+            .iter()
+            .zip(controls)
+            .map(|(id, (name, kind, min, max, default, display))| Param {
+                id: id.clone(),
+                name: name.into(),
+                kind,
+                min,
+                max,
+                default,
+                display: display.map(str::to_owned),
+            })
+            .collect();
+        let donor = donor.id.clone();
+        self.models.insert(model.id.clone(), model);
+        self.list_nam_lite(&donor);
+        for (key, display) in [
+            ("nam_knob", format::Display::numeric(10.0, "%.1f")),
+            ("nam_slot", format::Display::numeric(1.0, "%.0f")),
+            ("nam_hz", format::Display::numeric(1.0, "%.0f Hz")),
+            (
+                "nam_polarity",
+                format::Display::labels(&["Normal", "Inverted"]),
+            ),
+            ("nam_q", format::Display::labels(&["0.7", "1.4", "2.8"])),
+        ] {
+            self.displays.insert(key.into(), display);
+        }
+    }
+
+    /// Put the NAM block where a browser finds it: on the shelf the model
+    /// whose number it took was on.
+    ///
+    /// Without this it could only be chosen as that model's card, under that
+    /// model's name and price, and a search for "NAM" found nothing. The
+    /// number is the NAM block's now, so the donor's mono shelf lists it in
+    /// the donor's place; the donor stays wherever a variant of it is still
+    /// numbered, which for the fuzz it took is the Stereo shelf.
+    fn list_nam_lite(&mut self, donor: &str) {
+        if let Some(symbol) = self.symbols.get_mut(NAM_LITE_ID as usize) {
+            symbol.model = Some(NAM_LITE_CATALOG_ID.into());
+        }
+        let donor_remains = self
+            .symbols
+            .iter()
+            .any(|s| s.model.as_deref() == Some(donor));
+        for category in self.categories.iter_mut().filter(|c| !c.paired) {
+            let Some(at) = category.models.iter().position(|id| id == donor) else {
+                continue;
+            };
+            if donor_remains {
+                category.models.insert(at, NAM_LITE_CATALOG_ID.into());
+            } else {
+                category.models[at] = NAM_LITE_CATALOG_ID.into();
+            }
+            for shelf in &mut category.subcategories {
+                let Some(at) = shelf.models.iter().position(|id| id == donor) else {
+                    continue;
+                };
+                // The donor's stereo variant keeps its own shelf.
+                if shelf.name == "Stereo" && donor_remains {
+                    continue;
+                }
+                shelf.models[at] = NAM_LITE_CATALOG_ID.into();
+            }
+        }
+    }
+
+    pub fn is_nam_lite(&self, number: u32) -> bool {
+        number == NAM_LITE_ID && self.models.contains_key(NAM_LITE_CATALOG_ID)
     }
 
     pub fn model(&self, id: &str) -> Option<&Model> {
@@ -280,6 +428,9 @@ impl Catalog {
 
     /// The model behind a wire model number.
     pub fn model_number(&self, number: u32) -> Option<&Model> {
+        if self.is_nam_lite(number) {
+            return self.model(NAM_LITE_CATALOG_ID);
+        }
         let symbol = self.symbol(number)?;
         self.models.get(symbol.model.as_deref()?)
     }
@@ -292,6 +443,9 @@ impl Catalog {
     /// mono one (3.93) fit. The IR blocks cost their `load_320`. Both
     /// measured on a Floor at firmware 3.80, as PROTOCOL.md describes.
     pub fn cost(&self, number: u32) -> Option<f32> {
+        if self.is_nam_lite(number) {
+            return self.model(NAM_LITE_CATALOG_ID)?.loads.mono;
+        }
         let symbol = self.symbol(number)?;
         let model = self.models.get(symbol.model.as_deref()?)?;
         let loads = model.loads;
@@ -542,7 +696,7 @@ impl Catalog {
             .display
             .as_deref()
             .and_then(|key| self.displays.get(key))
-            .map(|d| d.render(value, self))
+            .map(|d| d.render(value, param.min, self))
             .unwrap_or_else(|| format::plain(param, value))
     }
 
@@ -557,8 +711,8 @@ impl Catalog {
         let text = text.trim();
         let entry = param.display.as_deref().and_then(|k| self.displays.get(k));
 
-        if let Some(index) = entry.and_then(|d| d.label_index(text, self)) {
-            return param.accepts(index).then_some(index);
+        if let Some(value) = entry.and_then(|d| d.label_value(text, param.min, self)) {
+            return param.accepts(value).then_some(value);
         }
         if param.kind == Kind::Switch {
             let value = match text.to_ascii_lowercase().as_str() {
@@ -576,7 +730,9 @@ impl Catalog {
         let typed: f32 = text[..number_end].parse().ok()?;
         let unit = text[number_end..].trim();
         let native = entry.map_or(typed, |d| d.to_native(typed, unit, self));
-        param.accepts(native).then_some(native)
+        (param.accepts(native)
+            && (param.display.as_deref() != Some("nam_slot") || native.fract() == 0.0))
+            .then_some(native)
     }
 
     /// The list a parameter is chosen from, when it is a menu rather than a
@@ -704,6 +860,109 @@ pub(crate) mod tests {
             }
             Err(e) => panic!("HX Edit is installed but its catalog failed to load: {e}"),
         }
+    }
+
+    #[test]
+    fn nam_capture_names_use_the_firmware_slot_number() {
+        let mut values = vec![0.0; 10];
+        values[NAM_LITE_MODEL_PARAM] = 100.75;
+        let irs = [
+            (99, " Benson Clean ".to_owned()),
+            (100, "Matchless".to_owned()),
+        ];
+        assert_eq!(nam_lite_label(&values, &irs), "Benson Clean");
+        values[NAM_LITE_MODEL_PARAM] = 101.0;
+        assert_eq!(nam_lite_label(&values, &irs), "Matchless");
+        values[NAM_LITE_MODEL_PARAM] = 102.0;
+        assert_eq!(nam_lite_label(&values, &irs), "NAM A2 Lite (slot 102)");
+        values[NAM_LITE_MODEL_PARAM] = 129.0;
+        assert_eq!(nam_lite_slot(&values), None);
+        assert_eq!(nam_lite_label(&values, &irs), "NAM A2 Lite (no capture)");
+        // Zero, a value that is not a number and a short array are no capture.
+        for none in [0.0, 0.99, f32::NAN, f32::INFINITY] {
+            values[NAM_LITE_MODEL_PARAM] = none;
+            assert_eq!(nam_lite_slot(&values), None, "{none}");
+        }
+        assert_eq!(nam_lite_slot(&values[..NAM_LITE_MODEL_PARAM]), None);
+        // Slot 1 is the pedal's IR index 0, and 128 its last.
+        values[NAM_LITE_MODEL_PARAM] = 1.0;
+        assert_eq!(nam_lite_label(&values, &[(0, "Ärger".into())]), "Ärger");
+        values[NAM_LITE_MODEL_PARAM] = 128.0;
+        assert_eq!(nam_lite_label(&values, &[(127, "Last".into())]), "Last");
+        // An IR list that is empty, or names the slot with blanks.
+        assert_eq!(nam_lite_label(&values, &[]), "NAM A2 Lite (slot 128)");
+        assert_eq!(
+            nam_lite_label(&values, &[(127, "  ".into())]),
+            "NAM A2 Lite (slot 128)"
+        );
+    }
+
+    #[test]
+    fn nam_overlay_uses_float_slots_and_preserves_the_stock_catalog() {
+        let Some(mut catalog) = catalog() else { return };
+        assert!(!catalog.is_nam_lite(NAM_LITE_ID));
+        assert_eq!(catalog.cost(NAM_LITE_ID), Some(10.0));
+        let stock = catalog.model_number(NAM_LITE_ID).unwrap().name.clone();
+        catalog.enable_nam_lite();
+        assert_eq!(
+            catalog.model_number(NAM_LITE_ID).unwrap().name,
+            "NAM A2 Lite"
+        );
+        // The block costs what its firmware declares, not what the model
+        // whose number it took did.
+        assert_eq!(catalog.cost(NAM_LITE_ID), Some(22.75));
+        let param = catalog.param(NAM_LITE_ID, NAM_LITE_MODEL_PARAM).unwrap();
+        assert_eq!(param.name, "Model");
+        assert_eq!(catalog.format(param, 100.0), "100");
+        assert_eq!(catalog.parse(param, "100"), Some(100.0));
+        assert_eq!(catalog.parse(param, "100.5"), None);
+        assert_eq!(param.kind.wire(100.0), hx_proto::msgpack::Value::F32(100.0));
+        // The slot is the only list here that is not a catalog menu.
+        assert!(catalog.choices(param).is_none());
+        assert_eq!(catalog.parse(param, "0"), None);
+        assert_eq!(catalog.parse(param, "129"), None);
+        let polarity = catalog.param(NAM_LITE_ID, 3).unwrap();
+        assert_eq!(catalog.format(polarity, 1.0), "Inverted");
+        assert_eq!(catalog.choices(polarity).map(<[String]>::len), Some(2));
+        let q = catalog.param(NAM_LITE_ID, 8).unwrap();
+        assert_eq!(catalog.parse(q, "2.8"), Some(2.0));
+        // The stereo variant is a different number and stays the stock model.
+        assert!(!catalog.is_nam_lite(NAM_LITE_ID + 1));
+        assert_eq!(catalog.model_number(NAM_LITE_ID + 1).unwrap().name, stock);
+        assert_eq!(
+            catalog.model("HD2_DistXenomorphFuzz").map(|m| &m.name),
+            Some(&stock)
+        );
+
+        // It is listed where the fuzz whose number it took was, so a browser
+        // offers it by its own name, and the fuzz keeps its stereo shelf.
+        let home = catalog.category_of(NAM_LITE_CATALOG_ID);
+        assert_eq!(home, catalog.category_of("HD2_DistXenomorphFuzz"));
+        let shelf = |name: &str| {
+            catalog
+                .category(home.unwrap())
+                .unwrap()
+                .subcategories
+                .iter()
+                .find(|s| s.name == name)
+                .unwrap()
+                .models
+                .clone()
+        };
+        assert!(shelf("Mono").contains(&NAM_LITE_CATALOG_ID.to_owned()));
+        assert!(!shelf("Mono").contains(&"HD2_DistXenomorphFuzz".to_owned()));
+        assert!(shelf("Stereo").contains(&"HD2_DistXenomorphFuzz".to_owned()));
+        assert!(!shelf("Stereo").contains(&NAM_LITE_CATALOG_ID.to_owned()));
+        let numbers = |id: &str| -> Vec<u32> {
+            catalog
+                .symbols()
+                .iter()
+                .filter(|s| s.model.as_deref() == Some(id))
+                .map(|s| s.number)
+                .collect()
+        };
+        assert_eq!(numbers(NAM_LITE_CATALOG_ID), [NAM_LITE_ID]);
+        assert_eq!(numbers("HD2_DistXenomorphFuzz"), [NAM_LITE_ID + 1]);
     }
 
     #[test]
@@ -842,6 +1101,50 @@ pub(crate) mod tests {
         assert_eq!(catalog.parse(&continuous, "5.0"), Some(0.5));
         assert_eq!(catalog.choices(&menu).unwrap(), ["Zero", "One"]);
         assert_eq!(catalog.parse(&menu, "One"), Some(1.0));
+    }
+
+    /// Note Sync counts from 1 and a pitch interval from below zero, so the
+    /// first label is the lowest value, not zero. Reading the label at the
+    /// value itself showed the choice after the one picked.
+    #[test]
+    fn a_menu_that_does_not_start_at_zero_reads_from_its_lowest_value() {
+        let displays: HashMap<String, Display> = serde_json::from_str(
+            r#"{ "sync_note": { "format": ["1/1", "1/2 Dotted", "1/2"] },
+                 "pitch_shift": { "format": ["-2nd", "0", "2nd"] } }"#,
+        )
+        .unwrap();
+        let catalog = Catalog {
+            models: HashMap::new(),
+            categories: Vec::new(),
+            displays,
+            symbols: Vec::new(),
+            resources: PathBuf::new(),
+        };
+        let sync = Param {
+            id: "SyncSelect1".to_owned(),
+            name: "Note Sync".to_owned(),
+            kind: Kind::Enum,
+            min: 1.0,
+            max: 3.0,
+            default: 1.0,
+            display: Some("sync_note".to_owned()),
+        };
+        let interval = Param {
+            min: -1.0,
+            max: 1.0,
+            default: 0.0,
+            display: Some("pitch_shift".to_owned()),
+            ..sync.clone()
+        };
+
+        assert_eq!(catalog.format(&sync, 1.0), "1/1");
+        assert_eq!(catalog.format(&sync, 2.0), "1/2 Dotted");
+        assert_eq!(catalog.format(&sync, 3.0), "1/2");
+        assert_eq!(catalog.parse(&sync, "1/1"), Some(1.0));
+        assert_eq!(catalog.parse(&sync, "1/2"), Some(3.0));
+        assert_eq!(catalog.format(&interval, -1.0), "-2nd");
+        assert_eq!(catalog.format(&interval, 0.0), "0");
+        assert_eq!(catalog.parse(&interval, "2nd"), Some(1.0));
     }
 
     #[test]
