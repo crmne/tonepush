@@ -94,6 +94,11 @@ pub struct DeviceProfile {
     /// until its power is pulled. `None` where it was never measured: such a
     /// device is sent to as before, paced by reading between chunks.
     pub send_window: Option<u32>,
+    /// The Input block's "Input From" menu as HX Edit offers it on this
+    /// device, as `(value, name)` with the value opcode 42 carries, where it
+    /// is not the generic `input_type` menu in `HelixControls.json`. `None`
+    /// uses that menu.
+    pub input_menu: Option<&'static [(i64, &'static str)]>,
 }
 
 impl DeviceProfile {
@@ -121,6 +126,10 @@ pub const HX_STOMP: DeviceProfile = DeviceProfile {
     closes_ir_reads: true,
     closes_sessions: false,
     send_window: Some(0x200),
+    // Its three inputs, as HX Edit 3.82 sends them for an HX Stomp at 3.80.
+    // The generic menu has 17 entries numbered otherwise: there 4 is Variax
+    // and 6 is Mic, and 15 (its USB 5/6) selects nothing on a Stomp.
+    input_menu: Some(&[(1, "Main L/R"), (4, "Return L/R"), (6, "USB 5/6")]),
 };
 pub const HX_STOMP_XL: DeviceProfile = DeviceProfile {
     product_id: 0x4253,
@@ -135,6 +144,7 @@ pub const HX_STOMP_XL: DeviceProfile = DeviceProfile {
     closes_ir_reads: false,
     closes_sessions: false,
     send_window: None,
+    input_menu: None,
 };
 pub const HELIX_FLOOR: DeviceProfile = DeviceProfile {
     product_id: 0x4248,
@@ -156,6 +166,7 @@ pub const HELIX_FLOOR: DeviceProfile = DeviceProfile {
     closes_ir_reads: false,
     closes_sessions: true,
     send_window: None,
+    input_menu: None,
 };
 pub const HELIX_RACK: DeviceProfile = DeviceProfile {
     product_id: 0x4249,
@@ -170,6 +181,7 @@ pub const HELIX_RACK: DeviceProfile = DeviceProfile {
     closes_ir_reads: false,
     closes_sessions: false,
     send_window: None,
+    input_menu: None,
 };
 pub const HELIX_LT: DeviceProfile = DeviceProfile {
     product_id: 0x424A,
@@ -184,6 +196,7 @@ pub const HELIX_LT: DeviceProfile = DeviceProfile {
     closes_ir_reads: false,
     closes_sessions: false,
     send_window: None,
+    input_menu: None,
 };
 pub const HX_EFFECTS: DeviceProfile = DeviceProfile {
     product_id: 0x4245,
@@ -198,6 +211,7 @@ pub const HX_EFFECTS: DeviceProfile = DeviceProfile {
     closes_ir_reads: false,
     closes_sessions: false,
     send_window: None,
+    input_menu: None,
 };
 
 /// Every device profile we recognise.
@@ -234,6 +248,23 @@ mod tests {
         ];
         for (product_id, profile) in expected {
             assert_eq!(profile_for(product_id), Some(&profile));
+        }
+    }
+
+    /// An HX Stomp's inputs, read off HX Edit's own menu on one, both ways;
+    /// every other device keeps the generic menu.
+    #[test]
+    fn an_hx_stomp_names_its_own_inputs() {
+        let menu = HX_STOMP.input_menu.expect("a Stomp has its own menu");
+        let value = |name: &str| menu.iter().find(|(_, n)| *n == name).map(|(v, _)| *v);
+        let name = |value: i64| menu.iter().find(|(v, _)| *v == value).map(|(_, n)| *n);
+        assert_eq!(value("Main L/R"), Some(1));
+        assert_eq!(value("Return L/R"), Some(4));
+        assert_eq!(value("USB 5/6"), Some(6));
+        assert_eq!(name(6), Some("USB 5/6"));
+        assert_eq!(name(15), None);
+        for profile in PROFILES.iter().filter(|p| **p != HX_STOMP) {
+            assert_eq!(profile.input_menu, None, "{}", profile.name);
         }
     }
 
