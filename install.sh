@@ -8,7 +8,8 @@
 # Installs the `tonepush` command into the first writable directory already on your
 # PATH, and on macOS builds the GUI into a double-clickable app. Nothing is
 # written outside your home directory unless a system path is already writable
-# and on PATH.
+# and on PATH. On NixOS it installs nothing and prints the lines for the
+# system's configuration instead.
 set -euo pipefail
 
 # Everything below is relative to the checkout: Cargo.toml, target/,
@@ -227,6 +228,38 @@ DESKTOP
     echo "$LINUX_APPS/$APP_SLUG.desktop"
 }
 
+# NixOS keeps /etc/udev and the system's programs in its configuration, so
+# what this script writes there would not last, and a binary built outside
+# Nix finds none of the display libraries. TONEPUSH_OS_RELEASE reads another
+# os-release file, as the one-line installer does.
+on_nixos() {
+    local file="${TONEPUSH_OS_RELEASE:-/etc/os-release}"
+    [ -f "$file" ] || file=/usr/lib/os-release
+    [ -f "$file" ] && [ "$(sed -n 's/^ID=//p' "$file" | tr -d '"' | head -n 1)" = nixos ]
+}
+
+refuse_nixos() {
+    printf '\033[31m error:\033[0m %s\n' "NixOS installs software from its configuration, so nothing was installed." >&2
+    cat >&2 <<'NIX'
+Add TonePush's flake to your configuration's inputs:
+
+  inputs.tonepush.url = "github:crmne/tonepush";
+  inputs.tonepush.inputs.nixpkgs.follows = "nixpkgs";
+
+and the package to this machine, with its udev rule so the pedal opens without root:
+
+  environment.systemPackages = [ inputs.tonepush.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+  services.udev.packages = [ inputs.tonepush.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+
+Then run sudo nixos-rebuild switch and replug the pedal.
+To build this checkout instead: nix build, or nix develop for a shell to work in.
+To try it without installing: nix run github:crmne/tonepush
+To install it for you alone: nix profile install github:crmne/tonepush
+More: https://docs.tonepush.rocks/download/#nix
+NIX
+    exit 1
+}
+
 main() {
     local cli_only=0
     case "${1:-}" in
@@ -237,6 +270,8 @@ main() {
         exit 0
         ;;
     esac
+
+    [ "$(uname)" = "Linux" ] && on_nixos && refuse_nixos
 
     command -v cargo >/dev/null || die "Rust is not installed. Get it from https://rustup.rs"
 

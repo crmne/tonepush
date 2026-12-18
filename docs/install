@@ -8,7 +8,9 @@
 # apt (Debian, Ubuntu and their derivatives), dnf (Fedora and its
 # relatives), zypper (openSUSE) or pacman (Arch, Manjaro, Omarchy), and
 # installs the tonepush package. Updates then come with the system's.
-# Other distributions are pointed at the Flatpak and the AppImage.
+# NixOS gets the lines for its configuration (TonePush's flake), and nothing
+# is installed. Other distributions are pointed at the Flatpak and the
+# AppImage.
 #
 # macOS: brew install --cask crmne/tap/tonepush where Homebrew is, else the
 # download page. Windows: winget install crmne.TonePush.
@@ -141,6 +143,26 @@ refuse_linux() {
     "The Flatpak and the AppImage run on most others: $DOWNLOADS#flatpak"
 }
 
+# refuse_nixos: a NixOS machine is what its configuration says, so a script
+# installs nothing there. It names the lines that do.
+refuse_nixos() {
+  die "${PRETTY_NAME:-NixOS} installs software from its configuration, so nothing was installed." \
+    "Add TonePush's flake to your configuration's inputs:" \
+    "" \
+    '  inputs.tonepush.url = "github:crmne/tonepush";' \
+    '  inputs.tonepush.inputs.nixpkgs.follows = "nixpkgs";' \
+    "" \
+    "and the package to this machine, with its udev rule so the pedal opens without root:" \
+    "" \
+    '  environment.systemPackages = [ inputs.tonepush.packages.${pkgs.stdenv.hostPlatform.system}.default ];' \
+    '  services.udev.packages = [ inputs.tonepush.packages.${pkgs.stdenv.hostPlatform.system}.default ];' \
+    "" \
+    "Then run sudo nixos-rebuild switch and replug the pedal." \
+    "To try it without installing: nix run github:crmne/tonepush" \
+    "To install it for you alone: nix profile install github:crmne/tonepush" \
+    "More: $DOWNLOADS#nix"
+}
+
 install_apt() {
   if ! command -v gpg >/dev/null 2>&1; then
     quiet $SUDO apt-get update
@@ -246,6 +268,7 @@ glibc_new_enough() {
 
 install_linux() {
   os_release
+  [ "$ID" != nixos ] || refuse_nixos
   pm=$(package_manager)
   [ -n "$pm" ] || refuse_linux
   if ! glibc_new_enough; then

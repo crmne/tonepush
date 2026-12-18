@@ -193,6 +193,14 @@ jobs:
       - run: cargo fmt --all --check
       - run: mbx clippy --all-targets -- -D warnings
 
+  # Both installers install nothing on NixOS and print the flake lines.
+  installers:
+    name: installers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash packaging/test-install.sh
+
   # The flake builds the editor and the CLI from Cargo.lock and runs the tests
   # the AUR package runs. Pull requests build x86_64-linux only; main adds the
   # other systems the flake publishes.

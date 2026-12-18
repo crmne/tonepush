@@ -110,9 +110,10 @@ with the `tonepush` command-line tool and the udev rule, so it updates with
 your system; on a Mac it uses Homebrew. On Windows, run
 `winget install crmne.TonePush` or the installer from the
 [Download page](https://docs.tonepush.rocks/download/#windows). The repository
-is also a Nix flake: `nix run github:crmne/tonepush` tries the editor, and
-the [Download page](https://docs.tonepush.rocks/download/#nix) has the lines
-for a NixOS configuration. If none of
+is also a Nix flake: `nix run github:crmne/tonepush` tries the editor. On
+NixOS the installer installs nothing and prints the lines for your
+configuration, which the [Download page](https://docs.tonepush.rocks/download/#nix)
+explains. If none of
 that fits, the Download page has
 [every other way to install](https://docs.tonepush.rocks/download/#if-the-installer-doesnt-work).
 
@@ -125,6 +126,7 @@ To build from source instead:
 That builds everything, puts `tonepush` on your PATH, and installs the editor:
 a double-clickable app on macOS, a desktop entry on Linux.
 `./install.sh --cli-only` skips the GUI, `--uninstall` removes it all again.
+On NixOS it installs nothing; use `nix build` or `nix develop` in the checkout.
 
 On Linux it also installs a udev rule, because without one a normal user cannot
 open a USB device and the resulting permission error looks like a bug in this

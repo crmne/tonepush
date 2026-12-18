@@ -21,7 +21,8 @@ It adds Plenty's signed package repository to apt, dnf, zypper or pacman and
 installs TonePush, so it updates with the rest of your system. It works on
 Debian, Ubuntu, Fedora, openSUSE, Arch and the distributions built on them,
 and prints each command as it runs it. To see the commands without running
-them, add `-s -- --dry-run` after `sh`.
+them, add `-s -- --dry-run` after `sh`. On NixOS it installs nothing and
+prints the lines for your configuration, as under [Nix](#nix).
 
 The package brings the editor, the `tonepush` command-line tool, a desktop
 entry and the udev rule that lets you open the pedal without root. Replug the
