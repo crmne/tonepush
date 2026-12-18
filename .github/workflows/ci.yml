@@ -192,3 +192,30 @@ jobs:
           cache-generation: lint-v1
       - run: cargo fmt --all --check
       - run: mbx clippy --all-targets -- -D warnings
+
+  # The flake builds the editor and the CLI from Cargo.lock and runs the tests
+  # the AUR package runs. Pull requests build x86_64-linux only; main adds the
+  # other systems the flake publishes.
+  nix:
+    name: Nix package (${{ matrix.system }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","system":"x86_64-linux"}]' || '[{"os":"ubuntu-latest","system":"x86_64-linux"},{"os":"ubuntu-24.04-arm","system":"aarch64-linux"},{"os":"macos-latest","system":"aarch64-darwin"}]') }}
+    steps:
+      - uses: actions/checkout@v7
+      # Frees disk space on Ubuntu runners; macOS runners have enough.
+      - uses: wimpysworld/nothing-but-nix@v12
+        if: runner.os == 'Linux'
+      - uses: cachix/install-nix-action@v32
+      - uses: nix-community/cache-nix-action@v7
+        with:
+          save: ${{ github.ref == 'refs/heads/main' }}
+          primary-key: nix-${{ matrix.system }}-${{ hashFiles('**/flake.lock') }}
+          restore-prefixes-first-match: nix-${{ matrix.system }}-
+      - name: Check flake outputs
+        run: nix flake check --no-build
+      - name: Build package
+        run: nix build .#default

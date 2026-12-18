@@ -149,6 +149,52 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 Then replug the pedal once. For the first-launch extraction of HX Edit's
 model data, install `p7zip` too.
 
+### Nix
+
+The repository is a [flake](https://github.com/crmne/tonepush). Try the
+editor without installing it, or install it for you alone:
+
+```sh
+nix run github:crmne/tonepush
+nix profile install github:crmne/tonepush
+```
+
+On NixOS, add the flake to your inputs:
+
+```nix
+inputs.tonepush.url = "github:crmne/tonepush";
+inputs.tonepush.inputs.nixpkgs.follows = "nixpkgs";
+```
+
+The second line builds TonePush with your system's nixpkgs. The window draws
+through your system's graphics driver, which only loads into a program built
+with the same or a newer C library, so a TonePush built with an older nixpkgs
+than your system's cannot open its window.
+
+Then install the package, and its udev rule so you can open the pedal without
+root:
+
+```nix
+environment.systemPackages = [
+  inputs.tonepush.packages."${pkgs.stdenv.hostPlatform.system}".default
+];
+services.udev.packages = [
+  inputs.tonepush.packages."${pkgs.stdenv.hostPlatform.system}".default
+];
+```
+
+Run `sudo nixos-rebuild switch` and replug the pedal. The package brings the
+editor (`tonepush-gui`, which `nix run` starts), the `tonepush`
+command-line tool, a desktop entry, and 7-Zip for reading an HX Edit
+installer. On other Linux distributions with Nix, install the udev rule as
+shown under [Other distributions](#other-distributions).
+
+On a Mac, the package holds `TonePush.app` and both commands. With
+nix-darwin, add it to `environment.systemPackages` and set
+`environment.pathsToLink = [ "/Applications" ];`, and the app appears in
+`/Applications/Nix Apps`. Nix builds TonePush from source, from the latest
+commit on `main`, on Linux and Apple Silicon Macs.
+
 ### Build from source
 
 Any platform, with [Rust](https://rustup.rs) installed:
@@ -186,6 +232,9 @@ out**). Click it, or the settings button beside it, for the details.
   newer too.
 - **The Flatpak bundle:** install the next version's bundle the same way; it
   replaces the one you have.
+- **Nix:** run `nix flake update tonepush` and rebuild, or
+  `nix profile upgrade` for a profile install. TonePush leaves a copy in the
+  Nix store to Nix.
 
 ## After installing
 

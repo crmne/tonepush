@@ -109,7 +109,10 @@ On Linux it adds Plenty's signed package repository and installs TonePush,
 with the `tonepush` command-line tool and the udev rule, so it updates with
 your system; on a Mac it uses Homebrew. On Windows, run
 `winget install crmne.TonePush` or the installer from the
-[Download page](https://docs.tonepush.rocks/download/#windows). If none of
+[Download page](https://docs.tonepush.rocks/download/#windows). The repository
+is also a Nix flake: `nix run github:crmne/tonepush` tries the editor, and
+the [Download page](https://docs.tonepush.rocks/download/#nix) has the lines
+for a NixOS configuration. If none of
 that fits, the Download page has
 [every other way to install](https://docs.tonepush.rocks/download/#if-the-installer-doesnt-work).
 
