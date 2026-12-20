@@ -111,7 +111,7 @@ jobs:
           ruby-version: '4.0'
       - name: Install native-packages
         if: runner.os == 'Windows'
-        run: gem install native-packages --version 0.16.1 --no-document
+        run: gem install native-packages --version 0.17.0 --no-document
       - name: Sign in to Azure for code signing
         if: runner.os == 'Windows' && vars.AZURE_SIGNING_PROFILE != ''
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -177,7 +177,7 @@ jobs:
           Copy-Item "$env:RUNNER_TEMP\windows-packages\packages\$packageTarget\msi\*.msi" dist\
           Remove-Item -Recurse $payload
       - name: Attest release packages
-        uses: crmne/native-packages/.github/actions/attest@76cc4b13f7d7cb02bfe69d520b90623bfe9c1f51 # v0.16.1
+        uses: crmne/native-packages/.github/actions/attest@7291d6b20a6f94d31b12ef995ae524ce4a46b1af # v0.17.0
         with:
           subject-path: |
             dist/*.tar.gz
@@ -236,7 +236,7 @@ jobs:
         with:
           ruby-version: '4.0'
       - name: Install native packaging
-        run: gem install native-packages --version 0.16.1 --no-document
+        run: gem install native-packages --version 0.17.0 --no-document
 
       - name: App bundle
         run: |
@@ -263,7 +263,7 @@ jobs:
           tar czf "dist/$name.tar.gz" -C "$RUNNER_TEMP/signed-portable" "$name"
 
       - name: Attest macOS packages
-        uses: crmne/native-packages/.github/actions/attest@76cc4b13f7d7cb02bfe69d520b90623bfe9c1f51 # v0.16.1
+        uses: crmne/native-packages/.github/actions/attest@7291d6b20a6f94d31b12ef995ae524ce4a46b1af # v0.17.0
         with:
           subject-path: |
             dist/*.dmg
@@ -485,7 +485,7 @@ jobs:
         env:
           TONEPUSH_UPDATE_SIGNING_KEY: ${{ secrets.TONEPUSH_UPDATE_SIGNING_KEY }}
         run: |
-          gem install native-packages --version 0.16.1 --no-document
+          gem install native-packages --version 0.17.0 --no-document
           native-packages sign-checksums dist/checksums.txt \
             --public-key key/assets/update-public-key.hex \
             --key-env TONEPUSH_UPDATE_SIGNING_KEY
@@ -526,9 +526,19 @@ jobs:
           body_path: ${{ steps.notes.outputs.path }}
           generate_release_notes: false
           draft: false
+          # A tag with a "-" is a prerelease, which GitHub never offers as
+          # the latest release. native-packages attaches a prerelease's
+          # packages only to a release marked so.
+          prerelease: ${{ contains(github.ref_name, '-') }}
 
+  # The Linux packages attached to the release, the repositories at
+  # pkgs.plenty.is, and the AUR and Homebrew recipes. A prerelease builds
+  # its DEB, RPM, Arch and AppImage packages alone, from the same
+  # configuration, attaches them to its GitHub prerelease and publishes them
+  # to the beta channel of the apt, dnf and pacman repositories, never to
+  # the stable one, the Flatpak repository, the AUR or the Homebrew tap.
   packaging:
-    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: release
     uses: ./.github/workflows/packaging.yml
     with:
@@ -541,10 +551,10 @@ jobs:
   # doesn't sign and tells people to update from the release page instead.
   # The rest of checksums.txt is kept as published: it and every file it
   # lists are verified first, and only the AppImage lines are added before it
-  # is signed again.
+  # is signed again. A prerelease's AppImages are signed the same way.
   sign-appimages:
     name: Sign the AppImages
-    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: packaging
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -568,7 +578,7 @@ jobs:
           TONEPUSH_UPDATE_SIGNING_KEY: ${{ secrets.TONEPUSH_UPDATE_SIGNING_KEY }}
         run: |
           set -euo pipefail
-          gem install native-packages --version 0.16.1 --no-document
+          gem install native-packages --version 0.17.0 --no-document
           key="$PWD/assets/update-public-key.hex"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release
           native-packages verify-checksums release/checksums.txt --public-key "$key"

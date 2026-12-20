@@ -3,7 +3,8 @@ name: Docs
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    # Stable tags only: a prerelease (v1.2.3-beta.1) never publishes the site.
+    tags: ['v*', '!v*-*']
     paths:
       - docs/**
       - .github/workflows/docs.yml

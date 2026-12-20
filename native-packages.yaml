@@ -1,8 +1,8 @@
-# Shared CLI: gem install native-packages --version 0.16.1
+# Shared CLI: gem install native-packages --version 0.17.0
 ---
 schema: 1
 tool:
-  version: 0.16.1
+  version: 0.17.0
   nfpm: 2.47.0
 nfpm:
   name: tonepush
@@ -172,7 +172,8 @@ flatpak:
   - --device=all
   - --share=network
   # The shared Flatpak repository at https://pkgs.plenty.is/flatpak, next
-  # to the apt, dnf and pacman ones and published with them.
+  # to the apt, dnf and pacman ones and published with them, for stable
+  # releases only: a prerelease builds no Flatpak.
   repository:
     url: https://pkgs.plenty.is/flatpak
     name: plenty
@@ -186,6 +187,10 @@ flatpak:
 release:
   repository: crmne/tonepush
   checksums: checksums.txt
+  # A prerelease (v1.2.3-beta.1) builds from this file too: its DEB, RPM,
+  # Arch, AppImage, DMG and Windows Installer packages, with no Flatpak and
+  # none of the recipes in templates, which native-packages leaves to
+  # stable releases.
   prereleases: true
 assets:
   AMD64:
@@ -268,14 +273,17 @@ revisions:
 version_file: Cargo.toml
 version_section: workspace.package
 # The signed repositories at https://pkgs.plenty.is, shared with Plenty's
-# other apps under one name, "plenty". Stable releases only: native-packages
-# never publishes a prerelease there, and packaging.yml publishes only while
-# the repository variable PUBLISH_HOSTED is true.
+# other apps under one name, "plenty". Each has a beta channel (beta: true),
+# a repository of its own named "plenty-beta" in its beta/ folder: a stable
+# release goes to both, a prerelease to beta alone, so only machines that
+# added the beta repository are offered one. packaging.yml publishes only
+# while the repository variable PUBLISH_HOSTED is true.
 apt:
   url: https://pkgs.plenty.is/apt
   name: plenty
   signing_key: B0B95BF2B3E883399AD408210F7B5D50F63E25E8
   keep: 5
+  beta: true
   bucket:
     endpoint: https://7750c5bde5546d783eb87779b06ea410.r2.cloudflarestorage.com
     name: pkgs
@@ -286,6 +294,7 @@ dnf:
   name: plenty
   signing_key: B0B95BF2B3E883399AD408210F7B5D50F63E25E8
   keep: 5
+  beta: true
   bucket:
     endpoint: https://7750c5bde5546d783eb87779b06ea410.r2.cloudflarestorage.com
     name: pkgs
@@ -296,6 +305,7 @@ pacman:
   name: plenty
   signing_key: B0B95BF2B3E883399AD408210F7B5D50F63E25E8
   keep: 5
+  beta: true
   bucket:
     endpoint: https://7750c5bde5546d783eb87779b06ea410.r2.cloudflarestorage.com
     name: pkgs

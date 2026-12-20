@@ -8,7 +8,7 @@ targets; the release workflow's native macOS job builds the DMG target.
 Application assets and native recipes stay in `packaging/`.
 
 ```sh
-gem install native-packages --version 0.11.0
+gem install native-packages --version 0.17.0
 native-packages validate
 native-packages doctor
 native-packages build --release v1.2.3
@@ -27,6 +27,8 @@ Stable tags run the existing native build jobs first. After binaries and
 builds the configured packages, and attaches them to the GitHub release.
 Configured recipes are attached as an archive. Package checksums are separate
 from the original binary checksums. PR validation never publishes.
+Prerelease tags run the same jobs with fewer packages and destinations; see
+[Prereleases](#prereleases).
 
 Review or publish an existing build with the same installed CLI:
 
@@ -55,6 +57,40 @@ To upgrade the tool, change `tool.version` in `native-packages.yaml`, the
 matching immutable workflow reference, and any release-job gem installation
 pin together. Applications need no packaging Gemfile, lockfile or Ruby wrapper.
 
+## Prereleases
+
+A tag with a `-` (`v1.2.3-beta.1`, also `-alpha.N` and `-rc.N`) runs the
+release workflow as a prerelease: every binary is built, signed and notarized
+as for a stable release, and the GitHub release is marked a prerelease, so it
+is never the latest one. Its notes are
+`packaging/release-notes/v1.2.3-beta.1.md` if committed, else one line naming
+the tag.
+
+Its Linux packages are DEB, RPM, Arch and AppImage, built from the same
+[`native-packages.yaml`](native-packages.yaml), attached to the prerelease
+and, while `PUBLISH_HOSTED` is true, published to the **beta channel** of the
+repositories at pkgs.plenty.is. The beta channel is a repository of its own in
+each stable one's `beta/` folder (`apt/beta`, `rpm/beta`, `arch/beta`), named
+`plenty-beta` and signed by the same key. A prerelease goes there alone; a
+stable release goes to stable and then to beta, so beta always offers the
+newest build of either kind. `beta: true` on `apt`, `dnf` and `pacman` turns
+it on, with `release.prereleases: true`.
+
+Nobody gets a prerelease without asking: the stable repositories, the Flatpak
+repository, the AUR, the Homebrew tap and the docs site never see one. A
+prerelease has no Flatpak bundle, AUR recipe or Homebrew cask or formula:
+native-packages leaves those to stable releases and says so in the build's
+log. `docs/install` adds the stable repositories only; a machine reads the
+beta ones once `plenty-beta` is added by hand, from
+`https://pkgs.plenty.is/apt/beta`, `/rpm/beta` or `/arch/beta`.
+
+The repositories are shared with Plenty's other apps. Every app that publishes
+there must use native-packages 0.16.1 or later, or its stable release indexes
+the beta RPMs into the stable repository.
+
+Delete a test prerelease with `gh release delete v1.2.3-beta.1 --cleanup-tag`.
+That leaves its packages in the beta repositories.
+
 ## Upstream Release Assets
 
 Each tagged release publishes:
@@ -71,7 +107,8 @@ Each tagged release publishes:
   `tonepush-<version>-1.x86_64.rpm`, `tonepush-<version>-1.aarch64.rpm`,
   `tonepush-<version>-x86_64.AppImage`, `tonepush-<version>-aarch64.AppImage`
 - `tonepush-<version>-x86_64.flatpak`, `tonepush-<version>-aarch64.flatpak`
-  (single-file Flatpak bundles of the same binaries, below)
+  (single-file Flatpak bundles of the same binaries, below; stable releases
+  only)
 - `tonepush-v<version>-vendor.tar.xz`
 - `checksums.txt`
 - `checksums.txt.sig` (an Ed25519 signature over `checksums.txt`, made with the
@@ -195,14 +232,14 @@ Configured packaging destinations (publication is a separate step):
 |---|---|---|
 | Arch AUR | Configured | `tonepush`, `tonepush-bin` and `tonepush-git` templates live in `packaging/arch/`. |
 | Homebrew | Configured | The `tonepush` cask (the app, from the DMG) and the `tonepush` formula (the universal binaries) in `crmne/homebrew-tap`; templates live in `packaging/homebrew/`. |
-| Plenty package repository | Configured | Signed apt, dnf, zypper and pacman repositories at pkgs.plenty.is, which `docs/install` adds. Published for stable releases while `PUBLISH_HOSTED` is true. |
+| Plenty package repository | Configured | Signed apt, dnf, zypper and pacman repositories at pkgs.plenty.is, which `docs/install` adds. Published while `PUBLISH_HOSTED` is true: stable releases to the stable and beta channels, prereleases to the beta one alone ([Prereleases](#prereleases)). |
 | Flatpak bundle | Configured | `rocks.tonepush.TonePush`, a release asset built by native-packages (below). |
 | Flathub | Planned, by hand | The maintainer writes and submits the manifest by hand: Flathub's policy forbids AI-generated or AI-assisted submissions. |
 | winget | Configured | `crmne.TonePush` in microsoft/winget-pkgs, from the manifests in `packaging/winget/` (below). |
 | Nixpkgs | Not started | |
 | Alpine aports | Not started | |
-| Debian and Ubuntu | Configured | nFPM DEB files attached after stable release packaging succeeds. |
-| RPM downloads | Configured | nFPM RPM files attached after stable release packaging succeeds. |
+| Debian and Ubuntu | Configured | nFPM DEB files attached after release packaging succeeds. |
+| RPM downloads | Configured | nFPM RPM files attached after release packaging succeeds. |
 | openSUSE OBS | Not started | |
 
 Edit recipes in this repository, then stage the generated files into their

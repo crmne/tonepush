@@ -35,7 +35,8 @@ on:
         required: false
       # The signed apt, dnf and pacman repositories at pkgs.plenty.is: the
       # repositories' OpenPGP key and the bucket's R2 credentials. Used only
-      # for a stable release while the variable PUBLISH_HOSTED is true.
+      # while the variable PUBLISH_HOSTED is true: a stable release goes to
+      # the stable and the beta channel, a prerelease to the beta one alone.
       NATIVE_PACKAGES_GPG_KEY:
         required: false
       NATIVE_PACKAGES_GPG_PASSPHRASE:
@@ -52,7 +53,7 @@ jobs:
   packaging:
     permissions:
       contents: write
-    uses: crmne/native-packages/.github/workflows/package.yml@76cc4b13f7d7cb02bfe69d520b90623bfe9c1f51 # v0.16.1
+    uses: crmne/native-packages/.github/workflows/package.yml@7291d6b20a6f94d31b12ef995ae524ce4a46b1af # v0.17.0
     with:
       targets: linux-amd64,linux-arm64
       version: ${{ inputs.version || '' }}
