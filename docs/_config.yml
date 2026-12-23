@@ -54,6 +54,8 @@ jekyll_vitepress:
     # release each version stands for without waiting for the next tag.
     overlay:
       - index.md
+      # The installer too, so a fix to it reaches people without a new release.
+      - install
   nav_cta:
     text: Get started
     url: /getting-started/
