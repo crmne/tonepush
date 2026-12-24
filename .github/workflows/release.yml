@@ -435,7 +435,7 @@ jobs:
           name: hx_ruby-gem
           path: crates/hx-ruby/hx_ruby-*.gem
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 30 # failed jobs can rerun for 30 days
 
   # Builds nothing, since any step here can publish as hx_ruby.
   gem-publish:
