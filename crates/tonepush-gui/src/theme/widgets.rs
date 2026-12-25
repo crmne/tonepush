@@ -15,6 +15,38 @@ fn layout(ui: &Ui, text: &str, font: egui::FontId, colour: Color32) -> Arc<Galle
     ui.painter().layout_no_wrap(text.to_owned(), font, colour)
 }
 
+/// One line of text that fits `width`, ending in an ellipsis where it had to
+/// be cut. egui does the cutting, in the one layout it would run anyway.
+fn layout_within(
+    ui: &Ui,
+    text: &str,
+    font: egui::FontId,
+    colour: Color32,
+    width: f32,
+) -> Arc<Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, colour);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+    ui.painter().layout_job(job)
+}
+
+/// `text` as it fits `width` on one line: whole, or cut short and ending in
+/// an ellipsis. fastframe-ui lays a button's label out again, unwrapped, so
+/// the cut is made in the text it is handed.
+fn fit(ui: &Ui, text: &str, font: egui::FontId, width: f32) -> String {
+    let galley = layout_within(ui, text, font, Color32::PLACEHOLDER, width);
+    if !galley.elided {
+        return text.to_owned();
+    }
+    let kept = galley
+        .rows
+        .first()
+        .map_or(0, |row| row.glyphs.len().saturating_sub(1));
+    text.chars()
+        .take(kept)
+        .chain(std::iter::once('\u{2026}'))
+        .collect()
+}
+
 fn centred_galley(ui: &Ui, galley: Arc<Galley>, left: f32, centre_y: f32) {
     let pos = Pos2::new(left, centre_y - galley.size().y / 2.0);
     ui.painter().galley(pos, galley, Color32::PLACEHOLDER);
@@ -82,6 +114,7 @@ pub struct Button<'a> {
     size: Size,
     enabled: bool,
     min_width: f32,
+    max_width: Option<f32>,
 }
 
 impl<'a> Button<'a> {
@@ -95,6 +128,7 @@ impl<'a> Button<'a> {
             size: Size::Medium,
             enabled: true,
             min_width: 0.0,
+            max_width: None,
         }
     }
 
@@ -151,6 +185,13 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// The widest the button may grow. A label that does not fit is cut
+    /// short with an ellipsis instead of pushing the button past this.
+    pub fn max_width(mut self, width: f32) -> Self {
+        self.max_width = Some(width);
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> Response {
         let Button {
             label,
@@ -161,19 +202,43 @@ impl<'a> Button<'a> {
             size,
             enabled,
             min_width,
+            max_width,
         } = self;
         let weight = if tone == Tone::Ghost {
             Weight::Medium
         } else {
             Weight::SemiBold
         };
+        let label_font = font(size.font(), weight);
+        // Everything but the label keeps its size, so a label that would
+        // push the button past its limit is what gives way.
+        let shortened = max_width.filter(|_| !label.is_empty()).map(|max| {
+            let controls = fastframe_ui::tokens(ui.ctx()).shape.controls;
+            let mut rest = controls.paddings[size.fastframe()] * 2.0;
+            if icon.is_some() {
+                rest += controls.icon_sizes[size.fastframe()] + controls.gaps[size.fastframe()];
+            }
+            if let Some(hint) = hint {
+                rest += 5.0
+                    + layout(ui, hint, medium(11.0), Color32::PLACEHOLDER)
+                        .size()
+                        .x;
+            }
+            if trailing.is_some() {
+                rest +=
+                    TRAILING - 3.0 + layout(ui, " ", medium(11.0), Color32::PLACEHOLDER).size().x;
+            }
+            fit(ui, label, label_font.clone(), (max - rest).max(0.0))
+        });
+        let label = shortened.as_deref().unwrap_or(label);
         // fastframe-ui's button takes one text and no trailing icon: the
         // hint rides in the label's layout, and room is left after it for
         // the chevron, painted over the button once it is drawn.
-        let text: egui::WidgetText = if hint.is_some() || trailing.is_some() {
+        let text: egui::WidgetText = if hint.is_some() || trailing.is_some() || max_width.is_some()
+        {
             let format = |font_id| egui::TextFormat::simple(font_id, Color32::PLACEHOLDER);
             let mut job = egui::text::LayoutJob::default();
-            job.append(label, 0.0, format(font(size.font(), weight)));
+            job.append(label, 0.0, format(label_font));
             if let Some(hint) = hint {
                 job.append(hint, 5.0, format(medium(11.0)));
             }
@@ -1648,6 +1713,50 @@ mod tests {
         harness.get_by_label("Other ways to keep").click();
         harness.run_steps(2);
         harness.get_by_label("In another slot");
+    }
+
+    /// A menu button sits in a column beside other controls, so a long name
+    /// has to shorten rather than widen the button over its neighbours.
+    #[test]
+    fn a_button_with_a_width_limit_shortens_its_label_to_fit() {
+        use egui_kittest::Harness;
+        let long = "Very Long Impulse Response Name That Exceeds Width";
+        let mut checked = false;
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(400.0, 100.0))
+            .build_ui(|ui| {
+                // The editor's type is bound from the pass after it is
+                // installed.
+                if ui.ctx().cumulative_pass_nr() == 0 {
+                    super::super::install(ui.ctx(), super::super::Appearance::Dark);
+                    return;
+                }
+                let button = |label: &'static str| {
+                    super::Button::new(label)
+                        .small()
+                        .trailing(super::Icon::ChevronDown)
+                };
+                let limited = button(long).min_width(64.0).max_width(64.0).show(ui);
+                assert_eq!(limited.rect.width(), 64.0);
+                // Without a limit the same label takes the room it wants, and
+                // a label that fits is left alone by one.
+                assert!(button(long).show(ui).rect.width() > 64.0);
+                let short = button("4:1").show(ui).rect.width();
+                assert_eq!(button("4:1").max_width(200.0).show(ui).rect.width(), short);
+
+                let font = super::medium(12.0);
+                let cut = super::layout_within(ui, long, font.clone(), super::text(), 40.0);
+                assert!(cut.elided && cut.size().x <= 40.0 && cut.rows.len() == 1);
+                let last = cut.rows[0].glyphs.last().map(|glyph| glyph.chr);
+                assert_eq!(last, Some('\u{2026}'));
+                let whole = super::layout_within(ui, "4:1", font, super::text(), 40.0);
+                assert!(!whole.elided);
+                assert_eq!(whole.rows[0].glyphs.len(), 3);
+                checked = true;
+            });
+        harness.run_steps(2);
+        drop(harness);
+        assert!(checked, "the second pass never ran");
     }
 
     #[test]
