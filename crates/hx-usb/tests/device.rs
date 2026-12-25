@@ -86,6 +86,76 @@ fn assert_reconnectable(after: &str) {
     assert_healthy(&mut session, after);
 }
 
+/// The session of a test that edits the loaded preset, which puts the edit
+/// buffer back as it was if the test fails before its own undo.
+///
+/// A read-back that times out or an assertion that fails would otherwise
+/// leave the loaded preset changed. On a panic this writes the document read
+/// before the edit back to the edit buffer. It never reloads the stored
+/// preset, which would throw away edits the user had not saved. If that write
+/// fails too, the document is kept in a file `tonepush restore` takes, and
+/// the path is printed.
+struct EditBuffer<'a> {
+    session: &'a mut Session,
+    /// The edit buffer before the test, as `tonepush backup` writes it.
+    original: Vec<u8>,
+}
+
+impl<'a> EditBuffer<'a> {
+    fn keep(session: &'a mut Session, before: &hx_proto::Preset) -> Self {
+        Self {
+            session,
+            original: before.encode(),
+        }
+    }
+}
+
+impl std::ops::Deref for EditBuffer<'_> {
+    type Target = Session;
+    fn deref(&self) -> &Session {
+        self.session
+    }
+}
+
+impl std::ops::DerefMut for EditBuffer<'_> {
+    fn deref_mut(&mut self) -> &mut Session {
+        self.session
+    }
+}
+
+impl Drop for EditBuffer<'_> {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            return;
+        }
+        let restored = hx_proto::Preset::parse(&self.original)
+            .ok_or_else(|| "our own encoding did not parse".to_string())
+            .and_then(|preset| {
+                self.session
+                    .write_preset(&preset)
+                    .map_err(|e| e.to_string())
+            });
+        let Err(e) = restored else {
+            eprintln!("the test failed; the edit buffer is restored");
+            return;
+        };
+        let file =
+            std::env::temp_dir().join(format!("tonepush-edit-buffer-{}.bin", std::process::id()));
+        match std::fs::write(&file, &self.original) {
+            Ok(()) => eprintln!(
+                "the test failed and restoring the edit buffer failed too ({e}); \
+                 restore it with `tonepush restore {}`",
+                file.display()
+            ),
+            Err(w) => eprintln!(
+                "the test failed, restoring the edit buffer failed ({e}) \
+                 and keeping a copy in {} failed ({w})",
+                file.display()
+            ),
+        }
+    }
+}
+
 #[test]
 #[ignore = "needs an HX device"]
 fn reading_repeatedly_is_safe() {
@@ -423,6 +493,142 @@ fn moving_the_cursor_rapidly_is_safe() {
         }
     }
     assert_healthy(&mut session, "rapid cursor moves");
+}
+
+/// Opcode 43 moves a block into an empty slot and leaves its own slot
+/// empty, and moving it back restores the chain. Edits the loaded preset's
+/// edit buffer only: the first block of the main line goes to the first empty
+/// main-line slot and back.
+#[test]
+#[ignore = "needs an HX device"]
+fn moving_a_block_and_back_round_trips() {
+    use hx_proto::preset::Kind;
+    let Some(mut session) = device() else { return };
+
+    let before = session.read_preset().expect("read");
+    let Some((input, output)) = before
+        .layout()
+        .paths
+        .first()
+        .and_then(|p| Some((p.input?, p.output?)))
+    else {
+        eprintln!("SKIPPED: no main line");
+        return;
+    };
+    let main_line = input + 1..output;
+    let place = |at: usize| matches!(before.slots[at].kind, Kind::Block | Kind::Empty);
+    let Some(from) = main_line
+        .clone()
+        .find(|&at| place(at) && before.slots[at].model.is_some())
+    else {
+        eprintln!("SKIPPED: no block on the main line");
+        return;
+    };
+    let Some(to) = main_line
+        .clone()
+        .find(|&at| place(at) && before.slots[at].model.is_none())
+    else {
+        eprintln!("SKIPPED: no empty slot on the main line");
+        return;
+    };
+    let model = before.slots[from].model;
+
+    let mut session = EditBuffer::keep(&mut session, &before);
+    session.move_block(from as i64, to as i64).expect("op 43");
+    let moved = session.read_preset().expect("read back");
+    assert_eq!(moved.slots[to].model, model, "the block did not arrive");
+    assert_eq!(moved.slots[from].model, None, "the block stayed behind");
+
+    session
+        .move_block(to as i64, from as i64)
+        .expect("moving back");
+    let back = session.read_preset().expect("read back");
+    assert_eq!(back.slots[from].model, model);
+    assert_eq!(back.slots[to].model, None);
+    assert_healthy(&mut session, "a block moved and back");
+}
+
+/// Opcodes 46 and 47 move the split and the Mixer, and moving each back
+/// restores the path. Needs a loaded path that divides, and edits its edit
+/// buffer only. The targets stay within the columns of the lower lane's
+/// blocks, the only moves the device has been seen to keep (PROTOCOL.md).
+#[test]
+#[ignore = "needs an HX device"]
+fn moving_the_split_and_the_mixer_and_back_round_trips() {
+    let Some(mut session) = device() else { return };
+
+    let before = session.read_preset().expect("read");
+    let layout = before.layout();
+    let Some(path) = layout
+        .paths
+        .iter()
+        .find(|p| p.lanes.iter().any(|lane| lane.branch > 0))
+    else {
+        eprintln!("SKIPPED: the loaded preset's path does not divide");
+        return;
+    };
+    let (Some(input), Some(output), Some(split), Some(join)) =
+        (path.input, path.output, path.split, path.join)
+    else {
+        eprintln!("SKIPPED: the path has no split and join");
+        return;
+    };
+    let (split_at, join_at) = (
+        before.attach_of(split).expect("split attach"),
+        before.attach_of(join).expect("join attach"),
+    );
+    // The main-line slot each lower-lane block sits under, counted in the
+    // same flattened slots as `input`, `output` and the attach points.
+    let columns: Vec<usize> = path
+        .lanes
+        .iter()
+        .filter(|lane| lane.branch > 0)
+        .flat_map(|lane| lane.blocks.iter().map(|&b| input + 1 + b - lane.span.start))
+        .collect();
+    let (first, last) = (
+        *columns.iter().min().unwrap(),
+        *columns.iter().max().unwrap(),
+    );
+
+    let split_to = (input + 1..=first.min(join_at - 1)).find(|&at| at != split_at);
+    let join_to = ((last + 1).max(split_at + 1)..=output).find(|&at| at != join_at);
+    let moves = [
+        (split, split_at, split_to, "split"),
+        (join, join_at, join_to, "Mixer"),
+    ];
+    let mut session = EditBuffer::keep(&mut session, &before);
+    for (junction, was, to, what) in moves {
+        let Some(to) = to else {
+            eprintln!("SKIPPED: nowhere to move the {what} to in this layout");
+            continue;
+        };
+        let send = |s: &mut Session, at: usize| {
+            if junction == split {
+                s.move_split(junction as i64, at as i64)
+            } else {
+                s.move_join(junction as i64, at as i64)
+            }
+        };
+        send(&mut session, to).unwrap_or_else(|e| panic!("moving the {what}: {e}"));
+        assert_eq!(
+            session
+                .read_preset()
+                .expect("read back")
+                .attach_of(junction),
+            Some(to),
+            "the {what} did not move"
+        );
+        send(&mut session, was).unwrap_or_else(|e| panic!("moving the {what} back: {e}"));
+        assert_eq!(
+            session
+                .read_preset()
+                .expect("read back")
+                .attach_of(junction),
+            Some(was),
+            "the {what} did not move back"
+        );
+    }
+    assert_healthy(&mut session, "the split and the Mixer moved and back");
 }
 
 #[test]

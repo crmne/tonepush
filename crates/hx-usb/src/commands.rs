@@ -655,6 +655,52 @@ impl Session {
         )
     }
 
+    /// Move a block to another slot, as dragging it in HX Edit does: opcode
+    /// 43, `{75: from, 76: to}`.
+    ///
+    /// The block leaves `from` and lands in `to`; it does not trade places
+    /// with anything. Dragged onto an empty lower lane, the device wires the
+    /// split and the Mixer in by itself, the split where the block was. Both
+    /// captures from HX Edit 3.82 on an HX Stomp (3.80) moved a block onto
+    /// an empty slot with the cursor already on it, so the cursor is put on
+    /// the block first. What the device does with an occupied `to` has not
+    /// been captured.
+    pub fn move_block(&mut self, from: i64, to: i64) -> Result<()> {
+        non_negative(to, "destination slot")?;
+        self.select_block(from)?;
+        self.command(
+            ChannelId::DATA,
+            rpc::op::MOVE_BLOCK,
+            hx_proto::msgmap! {
+                rpc::key::MOVE_FROM => Value::Int(from),
+                rpc::key::MOVE_TO => Value::Int(to),
+            },
+        )
+    }
+
+    /// Move the split at slot `split` so the path divides just before slot
+    /// `before` of the main line: opcode 46, after selecting the split, as
+    /// HX Edit does when the split is dragged.
+    pub fn move_split(&mut self, split: i64, before: i64) -> Result<()> {
+        self.move_junction(rpc::op::MOVE_SPLIT, split, before)
+    }
+
+    /// Move the join (the Mixer) at slot `join` so the lanes meet again just
+    /// before slot `before`: opcode 47, after selecting the join.
+    pub fn move_join(&mut self, join: i64, before: i64) -> Result<()> {
+        self.move_junction(rpc::op::MOVE_JOIN, join, before)
+    }
+
+    fn move_junction(&mut self, opcode: i64, junction: i64, before: i64) -> Result<()> {
+        non_negative(before, "slot")?;
+        self.select_block(junction)?;
+        self.command(
+            ChannelId::DATA,
+            opcode,
+            hx_proto::msgmap! { rpc::key::BLOCK => Value::Int(before) },
+        )
+    }
+
     /// Switch to a snapshot, by zero-based index.
     pub fn select_snapshot(&mut self, index: i64) -> Result<()> {
         non_negative(index, "snapshot index")?;
@@ -668,8 +714,8 @@ impl Session {
     /// Write a whole preset document back to the device, and do not return
     /// until it has demonstrably landed.
     ///
-    /// Several operations - reordering blocks, switching snapshots, pasting a
-    /// preset - have no dedicated opcode. This is how HX Edit performs its
+    /// Several operations - copying a block, pasting a preset, a snapshot's
+    /// tempo and name - have no dedicated opcode. This is how HX Edit performs its
     /// undo, and it is the general mechanism for anything the opcode table does
     /// not cover.
     ///
@@ -1841,6 +1887,119 @@ mod validation_tests {
         }]);
         assert!(decode_favourites(missing_name).is_err());
         assert!(decode_favourites(Value::Bool(false)).is_err());
+    }
+}
+
+#[cfg(test)]
+mod move_tests {
+    use super::*;
+    use crate::fake::{self, Pedal};
+
+    /// The requests a call sent, each re-encoded under the transaction id
+    /// HX Edit used for it, so they compare whole with the captured bytes.
+    fn sent(pedal: &Pedal, from: usize, txns: &[i64]) -> Vec<Vec<u8>> {
+        pedal.requests[from..]
+            .iter()
+            .zip(txns)
+            .map(|((_, _, opcode, args), txn)| {
+                Message::Request {
+                    txn: *txn,
+                    opcode: *opcode,
+                    args: args.clone(),
+                }
+                .encode()
+            })
+            .collect()
+    }
+
+    /// Captured from HX Edit 3.82 on an HX Stomp (3.80): a block dragged
+    /// from slot 3 to the empty slot 4, and from slot 2 onto the empty lower
+    /// lane at slot 12. The cursor was on the block both times; here it is
+    /// put there first.
+    #[test]
+    fn a_block_moves_with_the_request_hx_edit_sends() {
+        let captured: [(i64, i64, i64, &[u8]); 2] = [
+            (
+                3,
+                4,
+                1018,
+                &[
+                    0x83, 0x66, 0xcd, 0x03, 0xfa, 0x64, 0x2b, 0x65, 0x82, 0x4b, 0x03, 0x4c, 0x04,
+                ],
+            ),
+            (
+                2,
+                12,
+                1012,
+                &[
+                    0x83, 0x66, 0xcd, 0x03, 0xf4, 0x64, 0x2b, 0x65, 0x82, 0x4b, 0x02, 0x4c, 0x0c,
+                ],
+            ),
+        ];
+        for (from, to, txn, bytes) in captured {
+            let pedal = Pedal::new();
+            let mut session = fake::session(&pedal);
+            let before = pedal.lock().unwrap().requests.len();
+
+            session.move_block(from, to).unwrap();
+
+            let pedal = pedal.lock().unwrap();
+            assert_eq!(
+                pedal.opcodes()[before..],
+                [rpc::op::SELECT_BLOCK, rpc::op::MOVE_BLOCK]
+            );
+            let (_, _, _, cursor) = &pedal.requests[before];
+            assert_eq!(
+                cursor.get(rpc::key::BLOCK).and_then(Value::as_i64),
+                Some(from)
+            );
+            assert_eq!(sent(&pedal, before + 1, &[txn]), [bytes.to_vec()]);
+        }
+    }
+
+    /// The split and the Mixer move as HX Edit moves them: select the
+    /// junction, then name the slot it goes before. Both pairs are captured
+    /// whole, select and move.
+    #[test]
+    fn the_split_and_the_mixer_move_after_being_selected() {
+        let select_mixer: &[u8] = &[
+            0x83, 0x66, 0xcd, 0x03, 0xf7, 0x64, 0x4e, 0x65, 0x82, 0x62, 0x13, 0x1a, 0x00,
+        ];
+        let mixer_before_5: &[u8] = &[
+            0x83, 0x66, 0xcd, 0x03, 0xf8, 0x64, 0x2f, 0x65, 0x81, 0x62, 0x05,
+        ];
+        let select_split: &[u8] = &[
+            0x83, 0x66, 0xcd, 0x03, 0xf9, 0x64, 0x4e, 0x65, 0x82, 0x62, 0x0a, 0x1a, 0x00,
+        ];
+        let split_before_1: &[u8] = &[
+            0x83, 0x66, 0xcd, 0x03, 0xfa, 0x64, 0x2e, 0x65, 0x81, 0x62, 0x01,
+        ];
+
+        let pedal = Pedal::new();
+        let mut session = fake::session(&pedal);
+        let before = pedal.lock().unwrap().requests.len();
+        session.move_join(19, 5).unwrap();
+        session.move_split(10, 1).unwrap();
+
+        let pedal = pedal.lock().unwrap();
+        assert_eq!(
+            sent(&pedal, before, &[1015, 1016, 1017, 1018]),
+            [select_mixer, mixer_before_5, select_split, split_before_1]
+        );
+    }
+
+    #[test]
+    fn a_move_with_a_negative_slot_sends_nothing() {
+        let pedal = Pedal::new();
+        let mut session = fake::session(&pedal);
+        let before = pedal.lock().unwrap().requests.len();
+
+        assert!(session.move_block(-1, 4).is_err());
+        assert!(session.move_block(3, -1).is_err());
+        assert!(session.move_split(10, -1).is_err());
+        assert!(session.move_join(-1, 5).is_err());
+
+        assert_eq!(pedal.lock().unwrap().requests.len(), before);
     }
 }
 

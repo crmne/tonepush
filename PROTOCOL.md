@@ -676,6 +676,9 @@ Two real exchanges from our capture:
 | 41 | enable/bypass block | `{98: block, 59: enabled}` |
 | 88 | select snapshot | `{92: zero-based index}` |
 | 28 | clear block | `{98: block}` - **must be preceded by opcode 78 selecting that block** |
+| 43 | move a block | `{75: from slot, 76: to slot}` - see below |
+| 46 | move the split | `{98: slot it goes before}`, after opcode 78 selects the split |
+| 47 | move the join (the Mixer) | `{98: slot it goes before}`, after opcode 78 selects the join |
 | 37 | assign a controller | `{98: block, 95: target, 96: scope, 74: flags, 71: MIDI CC}` |
 | 9 | upload impulse response | `{112: slot, 113: checksum, 109: name, 114, 115, …}` then raw samples |
 | 4 | **read a preset at an index, without loading it** | `{107: setlist, 108: index, 101: 2}` → the whole document |
@@ -908,6 +911,46 @@ own is answered with success and changes nothing - the quietest possible
 failure. HX Edit always sends opcode 78 for the same block immediately before,
 and with that the block disappears. Suspect the same pattern for any other
 operation that reports success without effect.
+
+**Blocks, the split and the Mixer move with opcodes of their own. [confirmed
+on an HX Stomp]** Captured from HX Edit 3.82 on an HX Stomp at 3.80:
+
+- Dragging a block sends opcode 43 `{75: from, 76: to}`. The block leaves its
+  slot and lands in the other; it does not trade places. Answered with status
+  0, then notification 49 `(0, 5, 13)` repeating the two slots, and
+  notification 39 putting the cursor on `to`. Dragged onto an empty lower lane
+  (slot 2 to slot 12), the device wires in the split and the Mixer itself,
+  announces them with three notifications 26 `(0, 4, 7|8|9)` `{56: 0, 121: 1,
+  53: 2, 54: 9}` (the split before slot 2, where the block was, and the Mixer
+  before slot 9), and HX Edit reads the preset again. Both captured moves went
+  to an empty slot with the cursor already on the block; what an occupied `to`
+  does is not captured, so `tonepush move` refuses one.
+- Dragging the split sends opcode 78 selecting it, then opcode 46 `{98: slot}`
+  naming the main-line slot it now sits before; the Mixer the same with opcode
+  47. Each is answered with status 0 and notification 26 `(0, 4, 7)` for the
+  split or `(0, 4, 8)` for the Mixer, carrying both attach points as keys 53
+  (split) and 54 (Mixer). A second drag of the split, still selected, went out
+  without the select.
+- The split and the Mixer do not move past a block of the lower lane. The
+  lower lane's slots sit in the main line's columns, slot 11 under slot 1 and
+  slot 18 under slot 8. A split sent to a slot after the column of the lane's
+  first block is answered with status 0 and notification 26 `(0, 4, 7)` with
+  the new attach point, and then a second notification 26 with the old one:
+  the device takes the move back, and the document reads as before. Another
+  case of "accepted is not validated" (the status codes, below). Seen on one
+  HX Stomp at 3.80 with tonepush sending the requests, in two layouts: with
+  the lower lane's block in slot 11 (column 1), 46 `{98: 2}` and `{98: 3}`
+  were both taken back; with it moved to slot 13 (column 3), 46 `{98: 2}` and
+  `{98: 3}` and 47 `{98: 5}` held. HX Edit's own drags above stayed inside
+  the same rule with the lower block in column 2. **[confirmed on an HX Stomp
+  for the split; inferred for the Mixer]**, whose mirror-image rule (it must
+  sit after the column of the lane's last block) has not been seen refused.
+
+`tonepush move` sends 43, or 46 for the split (block 11 on an HX Stomp) and 47
+for the Mixer (block 20), selecting first each time. It refuses a split or
+Mixer move that would pass a block of the lower lane, and after one it sends
+it reads the preset back and reports an error unless the junction sits where
+it was sent. It used to swap two slots by writing the whole document back.
 
 **Snapshots switch with opcode 88. [confirmed]** An earlier capture concluded no
 opcode existed, because clicking the snapshot menu produced no traffic - the
