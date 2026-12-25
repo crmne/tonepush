@@ -391,7 +391,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
     defaults:
       run:
         working-directory: crates/hx-ruby
@@ -428,8 +429,32 @@ jobs:
           gem install ./hx_ruby-*.gem
           ruby -rhx_ruby -e 'puts "hx_ruby #{HxRuby::VERSION} loaded"'
 
-      - name: Publish to GitHub Packages
+      - uses: actions/upload-artifact@v7
         if: steps.check.outputs.needed == 'true'
+        with:
+          name: hx_ruby-gem
+          path: crates/hx-ruby/hx_ruby-*.gem
+          if-no-files-found: error
+          retention-days: 30 # failed jobs can rerun for 30 days
+
+  # Builds nothing, since any step here can publish as hx_ruby.
+  gem-publish:
+    name: Publish to RubyGems
+    needs: [gem]
+    if: needs.gem.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+      id-token: write # proves to RubyGems that this is the release workflow
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: hx_ruby-gem
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+
+      - name: Publish to GitHub Packages
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.gem"
@@ -442,17 +467,11 @@ jobs:
           GEM_HOST_API_KEY: "Bearer ${{ secrets.GITHUB_TOKEN }}"
           OWNER: ${{ github.repository_owner }}
 
+      - name: Get a short-lived RubyGems token
+        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+
       - name: Publish to RubyGems
-        if: steps.check.outputs.needed == 'true' && env.GEM_HOST_API_KEY != ''
-        run: |
-          set -euo pipefail
-          mkdir -p "$HOME/.gem"
-          touch "$HOME/.gem/credentials"
-          chmod 0600 "$HOME/.gem/credentials"
-          printf -- "---\n:rubygems_api_key: %s\n" "$GEM_HOST_API_KEY" > "$HOME/.gem/credentials"
-          gem push hx_ruby-*.gem
-        env:
-          GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_AUTH_TOKEN }}
+        run: gem push hx_ruby-*.gem
 
   release:
     needs: [build, macos, vendor]
@@ -464,6 +483,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: "!hx_ruby-gem" # RubyGems has it; it is not a download
           merge-multiple: true
       - name: Checksums
         run: |
