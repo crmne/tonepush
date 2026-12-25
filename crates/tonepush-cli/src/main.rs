@@ -783,26 +783,13 @@ fn run_on(s: &mut hx_usb::Session, cmd: &Cmd) -> Result<()> {
             };
             // The endpoints carry a routing selector that is not among their
             // parameter values, and it is the first thing HX Edit shows.
+            let profile = s.profile;
             let routed = |position: usize| -> String {
                 let Some(to) = preset.routing(position) else {
                     return String::new();
                 };
-                let slot = &preset.slots[position];
-                let label = catalog
-                    .as_ref()
-                    .and_then(|c| {
-                        let model = c.model(match slot.kind {
-                            hx_proto::preset::Kind::Input => "HelixStomp_AppDSPFlowInput",
-                            _ => "HelixStomp_AppDSPFlowOutputMain",
-                        })?;
-                        let param = model
-                            .params
-                            .iter()
-                            .find(|p| p.id == "@input" || p.id == "@output")?;
-                        c.choices(param)?.get(to as usize).cloned()
-                    })
-                    .unwrap_or_else(|| to.to_string());
-                format!(" [{label}]")
+                let kind = preset.slots[position].kind;
+                format!(" [{}]", routing_label(&profile, catalog.as_ref(), kind, to))
             };
             let row = |position: usize| {
                 let slot = &preset.slots[position];
@@ -1582,7 +1569,62 @@ fn set_setting(session: &mut hx_usb::Session, id: i64, text: &str) -> Result<()>
     Ok(())
 }
 
-/// Route an endpoint, resolving the destination through the catalog's menu.
+/// The routing menu a device's own editor shows for an endpoint, where it
+/// is not the generic one: an HX Stomp's inputs.
+fn own_routing_menu(
+    profile: &hx_proto::DeviceProfile,
+    kind: hx_proto::preset::Kind,
+) -> Option<&'static [(i64, &'static str)]> {
+    match kind {
+        hx_proto::preset::Kind::Input => profile.input_menu,
+        _ => None,
+    }
+}
+
+/// What a stored routing value is called: the device's own name for it
+/// where it has its own menu, else the generic menu's, else the number.
+fn routing_label(
+    profile: &hx_proto::DeviceProfile,
+    catalog: Option<&hx_catalog::Catalog>,
+    kind: hx_proto::preset::Kind,
+    to: i64,
+) -> String {
+    if let Some(menu) = own_routing_menu(profile, kind) {
+        return menu
+            .iter()
+            .find(|(value, _)| *value == to)
+            .map_or_else(|| to.to_string(), |(_, name)| (*name).to_owned());
+    }
+    catalog
+        .and_then(|c| {
+            let model = c.model(match kind {
+                hx_proto::preset::Kind::Input => "HelixStomp_AppDSPFlowInput",
+                _ => "HelixStomp_AppDSPFlowOutputMain",
+            })?;
+            let param = model
+                .params
+                .iter()
+                .find(|p| p.id == "@input" || p.id == "@output")?;
+            c.choices(param)?.get(usize::try_from(to).ok()?).cloned()
+        })
+        .unwrap_or_else(|| to.to_string())
+}
+
+/// The entry of a device's own menu that a typed name means: the first
+/// that contains it, case ignored, as for the generic menu.
+fn own_route(menu: &[(i64, &'static str)], to: &str) -> Result<(i64, &'static str)> {
+    let needle = to.to_lowercase();
+    menu.iter()
+        .copied()
+        .find(|(_, name)| name.to_lowercase().contains(&needle))
+        .with_context(|| {
+            let names: Vec<_> = menu.iter().map(|(_, name)| *name).collect();
+            format!("{to:?} is not one of: {}", names.join(", "))
+        })
+}
+
+/// Route an endpoint, resolving the destination through the device's own
+/// menu where it has one, else the catalog's.
 fn route(session: &mut hx_usb::Session, block: i64, to: &str) -> Result<()> {
     let preset = session.read_preset()?;
     let slot = preset
@@ -1594,6 +1636,12 @@ fn route(session: &mut hx_usb::Session, block: i64, to: &str) -> Result<()> {
         hx_proto::preset::Kind::Output => "@output",
         other => bail!("slot {block} is {other:?}; only inputs and outputs are routed"),
     };
+    if let Some(menu) = own_routing_menu(&session.profile, slot.kind) {
+        let (value, name) = own_route(menu, to)?;
+        session.set_routing(block, value)?;
+        println!("slot {block} routed to {name}");
+        return Ok(());
+    }
 
     let catalog =
         hx_catalog::Catalog::load().context("routing destinations come from HX Edit's catalog")?;
@@ -2356,6 +2404,8 @@ mod tests {
         #[derive(Default)]
         pub struct Pedal {
             pub requests: Vec<(i64, Value)>,
+            /// The edit buffer a preset read answers with, when a test sets one.
+            pub buffer: Vec<u8>,
             outbox: VecDeque<Vec<u8>>,
             inbox: BTreeMap<u16, StreamReader>,
             seq: BTreeMap<u16, u16>,
@@ -2426,6 +2476,9 @@ mod tests {
                             key::PRESET_INDEX => Value::Int(0),
                             key::NAME => Value::Str("Test".into()),
                         },
+                        op::READ_PRESET if !pedal.buffer.is_empty() => {
+                            Value::Bin(pedal.buffer.clone(), 2)
+                        }
                         _ => Value::Nil,
                     };
                     pedal.requests.push((opcode, args));
@@ -2585,5 +2638,96 @@ mod tests {
             optional_device_value::<()>(Err(hx_usb::Error::Timeout(11))),
             Err(hx_usb::Error::Timeout(11))
         ));
+    }
+
+    /// Run one command against the test pedal holding the fixture preset,
+    /// as `profile`, and return its last request.
+    fn last_request(
+        profile: hx_proto::DeviceProfile,
+        command: &[&str],
+    ) -> Result<(i64, hx_proto::msgpack::Value)> {
+        use std::sync::{Arc, Mutex};
+        let pedal = Arc::new(Mutex::new(pedal::Pedal::default()));
+        pedal.lock().unwrap().buffer = include_bytes!("../../hx-proto/tests/preset.bin").to_vec();
+        let mut session =
+            hx_usb::Session::replaying(Box::new(pedal::Cable(pedal.clone())), profile).unwrap();
+        run_on(&mut session, &Cli::try_parse_from(command).unwrap().cmd)?;
+        let pedal = pedal.lock().unwrap();
+        Ok(pedal.requests.last().cloned().unwrap())
+    }
+
+    /// An HX Stomp's inputs go by its own names and numbers, both ways, as
+    /// HX Edit's menu on one sends them.
+    #[test]
+    fn an_hx_stomp_routes_its_input_by_its_own_menu() {
+        use hx_proto::msgpack::Value;
+        use hx_proto::preset::Kind;
+        use hx_proto::rpc::{key, op};
+        let stomp = hx_proto::HX_STOMP;
+        for (typed, value) in [("USB 5/6", 6), ("usb", 6), ("Return L/R", 4), ("Main", 1)] {
+            let (opcode, args) = last_request(stomp, &["tonepush", "route", "0", typed]).unwrap();
+            assert_eq!(opcode, op::SET_ROUTING, "{typed}");
+            assert_eq!(args.get(key::BLOCK).and_then(Value::as_i64), Some(0));
+            assert_eq!(
+                args.get(key::ROUTING).and_then(Value::as_i64),
+                Some(value),
+                "{typed}"
+            );
+        }
+        // The generic menu's names are not a Stomp's.
+        for typed in ["Mic", "Multi", "Variax"] {
+            let refused = last_request(stomp, &["tonepush", "route", "0", typed]).unwrap_err();
+            assert!(format!("{refused:#}").contains("USB 5/6"), "{refused:#}");
+        }
+        for (value, name) in [
+            (1, "Main L/R"),
+            (4, "Return L/R"),
+            (6, "USB 5/6"),
+            (15, "15"),
+        ] {
+            assert_eq!(routing_label(&stomp, None, Kind::Input, value), name);
+        }
+    }
+
+    /// Every other device, and a Stomp's outputs, keep the generic menu as
+    /// before. Its names come from HX Edit's catalog, so the comparison is
+    /// skipped without it.
+    #[test]
+    fn other_devices_and_outputs_keep_the_generic_menu() {
+        use hx_proto::msgpack::Value;
+        use hx_proto::preset::Kind;
+        use hx_proto::rpc::key;
+        for profile in hx_proto::PROFILES
+            .iter()
+            .filter(|p| **p != hx_proto::HX_STOMP)
+        {
+            assert_eq!(
+                own_routing_menu(profile, Kind::Input),
+                None,
+                "{}",
+                profile.name
+            );
+        }
+        assert_eq!(own_routing_menu(&hx_proto::HX_STOMP, Kind::Output), None);
+        assert_eq!(
+            routing_label(&hx_proto::HELIX_FLOOR, None, Kind::Input, 6),
+            "6"
+        );
+
+        let Ok(catalog) = hx_catalog::Catalog::load() else {
+            return;
+        };
+        let floor = hx_proto::HELIX_FLOOR;
+        assert_eq!(routing_label(&floor, Some(&catalog), Kind::Input, 6), "Mic");
+        assert_eq!(
+            routing_label(&floor, Some(&catalog), Kind::Input, 15),
+            "USB 5/6"
+        );
+        assert_eq!(
+            routing_label(&hx_proto::HX_STOMP, Some(&catalog), Kind::Output, 1),
+            routing_label(&floor, Some(&catalog), Kind::Output, 1)
+        );
+        let (_, args) = last_request(floor, &["tonepush", "route", "0", "USB 5/6"]).unwrap();
+        assert_eq!(args.get(key::ROUTING).and_then(Value::as_i64), Some(15));
     }
 }

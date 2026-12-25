@@ -1055,11 +1055,17 @@ Edit's routing clicks:
 **Opcode 42 `{98: slot, 51: destination}` routes an endpoint. [confirmed]**
 Answered synchronously with status 0, echoed as notification 27 carrying the
 same arguments, and reflected in the document's key `20.5`/`20.6` on the next
-read. One caveat: the destination values are per device model. On an HX Stomp,
-HX Edit's three input choices send 1 (Main L/R), 4 (Return L/R) - values that
-do not line up with the generic `input_type` menu in `HelixControls.json`
-(where 4 is Variax), so the names shown for routing values on a Stomp are
-approximate until its own enumeration is mapped. **[partly open]**
+read. One caveat: the destination values are per device model. An HX Stomp's
+Input offers three choices in HX Edit 3.82, and they send **1 Main L/R, 4
+Return L/R and 6 USB 5/6** (captured choice by choice on a Stomp at 3.80).
+Those do not line up with the generic `input_type` menu in
+`HelixControls.json`, where 1 is Multi, 4 Variax, 6 Mic and 15 USB 5/6; sent
+to a Stomp, 15 is stored and the input then hears nothing. So on an HX Stomp
+`tonepush route` and `topology` use the Stomp's own three names and values for
+the Input (`DeviceProfile::input_menu`), and every other device, and the
+Stomp's outputs, keep the generic menus. **[confirmed for an HX Stomp's
+input]** The Stomp's output values, and the menus of the HX Stomp XL and the
+other devices, have not been captured.
 
 Key `20.9` was pinned down by setting one model per category into the same slot
 and reading it back:
