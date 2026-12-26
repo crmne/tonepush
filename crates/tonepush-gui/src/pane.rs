@@ -333,10 +333,42 @@ impl App {
                             Target::Param(index as i64),
                             param.name.clone(),
                         );
+                        let is_nam_model = param.display.as_deref() == Some("nam_slot");
+                        let (reading, choices) = if is_nam_model {
+                            // Truncated as the firmware does, so the reading
+                            // names the capture the tile does.
+                            let slot = hx_catalog::nam_lite_slot(&values);
+                            let ir_name = |s: i64| {
+                                self.irs
+                                    .iter()
+                                    .find(|(index, _)| *index == s)
+                                    .map(|(_, name)| name.trim().to_owned())
+                                    .filter(|name| !name.is_empty())
+                            };
+                            let reading = match slot {
+                                Some(num) => match ir_name(num - 1) {
+                                    Some(name) => format!("{num}: {name}"),
+                                    None => format!("{num}: ---"),
+                                },
+                                None => "No capture".to_owned(),
+                            };
+                            let choices: Vec<String> = (0..session::IR_SLOTS)
+                                .map(|s| match ir_name(s) {
+                                    Some(name) => format!("{:03}: {name}", s + 1),
+                                    None => format!("{:03}: ---", s + 1),
+                                })
+                                .collect();
+                            (reading, Some(choices))
+                        } else {
+                            (
+                                catalog.format(&param, *value),
+                                catalog.choices(&param).map(<[String]>::to_vec),
+                            )
+                        };
                         Some(Control {
                             index,
-                            reading: catalog.format(&param, *value),
-                            choices: catalog.choices(&param).map(<[String]>::to_vec),
+                            reading,
+                            choices,
                             tags: self.tags_for(menu.under),
                             menu,
                             param,
@@ -524,8 +556,20 @@ impl App {
     /// Turn one control: kept in our copy at once, and sent to the pedal.
     /// The cab's controls are addressed on the same block by the same index;
     /// only which half they belong to differs, and the pedal tells them apart.
-    fn set_param(&mut self, position: i64, index: usize, value: f32, kind: Kind, paired: bool) {
+    fn set_param(&mut self, position: i64, index: usize, mut value: f32, kind: Kind, paired: bool) {
         if let Some(slot) = self.chain.iter_mut().find(|b| b.position == position) {
+            if !paired
+                && index == hx_catalog::NAM_LITE_MODEL_PARAM
+                && self
+                    .catalog
+                    .as_ref()
+                    .is_some_and(|catalog| catalog.is_nam_lite(slot.model))
+            {
+                value = value.round();
+                if slot.values.get(index) == Some(&value) {
+                    return;
+                }
+            }
             let values = if paired {
                 &mut slot.paired_values
             } else {
@@ -541,6 +585,35 @@ impl App {
             value,
             kind,
         });
+    }
+}
+
+/// The row of a menu control's list that `value` picks, if it picks one.
+///
+/// The first row is the parameter's lowest value: Note Sync runs 1..19 over
+/// nineteen labels and a Variax string -12..12 over 25, as the pedal shows
+/// them. The NAM capture slots start at the minimum too, and the firmware
+/// truncates them. The IR slot list alone is indexed by the value itself.
+fn menu_row(param: &hx_catalog::Param, value: f32) -> Option<usize> {
+    if param.display.as_deref() == Some("ir_select") {
+        return Some(value.round().max(0.0) as usize);
+    }
+    let row = value - param.min;
+    let row = if param.kind == Kind::Enum {
+        row.round()
+    } else {
+        row.floor()
+    };
+    (row >= 0.0).then_some(row as usize)
+}
+
+/// The value that row `row` of a menu control's list sets: the inverse of
+/// [`menu_row`].
+fn menu_value(param: &hx_catalog::Param, row: usize) -> f32 {
+    if param.display.as_deref() == Some("ir_select") {
+        row as f32
+    } else {
+        row as f32 + param.min
     }
 }
 
@@ -709,7 +782,8 @@ fn control_cell(
     let mut current = control.value;
     let mut changed = false;
     let mut parts: Vec<Response> = Vec::new();
-    let menu_like = param.kind == Kind::Enum && control.choices.is_some();
+    // A switch with named positions keeps its toggle and its reading.
+    let menu_like = param.kind != Kind::Switch && control.choices.is_some();
     match (param.kind, &control.choices) {
         (Kind::Switch, _) => {
             let mut child = ui.new_child(
@@ -725,7 +799,7 @@ fn control_cell(
             }
             parts.push(hit);
         }
-        (Kind::Enum, Some(choices)) => {
+        (_, Some(choices)) => {
             let width = (cell - 6.0).min(96.0);
             let mut child = ui.new_child(
                 egui::UiBuilder::new()
@@ -736,26 +810,37 @@ fn control_cell(
                     ))
                     .layout(egui::Layout::left_to_right(egui::Align::Center)),
             );
+            let chosen = menu_row(param, current);
+            let tooltip = match chosen.and_then(|row| choices.get(row)) {
+                Some(full) => format!("{}: {full}", param.name),
+                None => format!("{}: choose", param.name),
+            };
             let button = theme::Button::new(&control.reading)
                 .small()
                 .trailing(Icon::ChevronDown)
                 .min_width(width)
+                .max_width(width)
                 .show(&mut child)
-                .on_hover_text(format!("{}: choose", param.name));
-            let chosen = current.round().max(0.0) as usize;
+                .on_hover_text(tooltip);
+            let menu_width = choices
+                .iter()
+                .map(|s| s.len())
+                .max()
+                .map(|len| (len as f32 * 7.5 + 44.0).clamp(220.0, 360.0))
+                .unwrap_or(220.0);
             // Its own id: the button's default one is the right-click
             // assignment menu's too, which closes on a click and so shut the
             // list in the frame it opened.
-            theme::menu(220.0)
+            theme::menu(menu_width)
                 .id(button.id.with("choices"))
                 .max_height(320.0)
                 .show(&button, |ui| {
                     for (n, label) in choices.iter().enumerate() {
-                        let on = n == chosen;
+                        let on = chosen == Some(n);
                         if theme::menu_item(ui, on.then_some(Icon::Check), label, None).clicked()
                             && !on
                         {
-                            current = n as f32;
+                            current = menu_value(param, n);
                             changed = true;
                         }
                     }
@@ -4007,6 +4092,47 @@ fn snapshot_column_width(count: usize, width: f32, column: f32) -> f32 {
 mod tests {
     use super::*;
 
+    /// A menu's first row is its parameter's lowest value, as the pedal
+    /// shows it: Note Sync 6 is 1/4, the sixth label. The IR slot list is
+    /// the one indexed by the value itself.
+    #[test]
+    fn a_menu_row_counts_from_the_lowest_value() {
+        let param = |kind, min, max| hx_catalog::Param {
+            id: "P".into(),
+            name: "P".into(),
+            kind,
+            min,
+            max,
+            default: min,
+            display: None,
+        };
+        let note_sync = param(Kind::Enum, 1.0, 19.0);
+        assert_eq!(menu_row(&note_sync, 1.0), Some(0));
+        assert_eq!(menu_row(&note_sync, 6.0), Some(5));
+        assert_eq!(menu_value(&note_sync, 5), 6.0);
+        assert_eq!(menu_row(&note_sync, 0.0), None);
+        let tuning = param(Kind::Enum, -12.0, 12.0);
+        assert_eq!(menu_row(&tuning, 0.0), Some(12));
+        assert_eq!(menu_value(&tuning, 24), 12.0);
+        let ir = hx_catalog::Param {
+            display: Some("ir_select".into()),
+            ..param(Kind::Enum, 1.0, 128.0)
+        };
+        assert_eq!(menu_row(&ir, 3.0), Some(3));
+        assert_eq!(menu_value(&ir, 3), 3.0);
+
+        let capture = param(Kind::Continuous, 1.0, 128.0);
+        assert_eq!(menu_row(&capture, 1.0), Some(0));
+        assert_eq!(menu_row(&capture, 128.0), Some(127));
+        // Truncated, as the firmware plays it.
+        assert_eq!(menu_row(&capture, 100.75), Some(99));
+        assert_eq!(menu_value(&capture, 0), 1.0);
+        assert_eq!(menu_value(&capture, 127), 128.0);
+        // No capture is no row: slot 1 must stay pickable.
+        assert_eq!(menu_row(&capture, 0.0), None);
+        assert_eq!(menu_row(&capture, f32::NAN), None);
+    }
+
     /// A menu control, such as a compressor's Ratio, opens its list on a
     /// click and takes the choice picked there. The right-click assignment
     /// menu on the same button used to close the list in the frame it
@@ -4028,6 +4154,8 @@ mod tests {
                 id: "Ratio".into(),
                 name: "Ratio".into(),
                 kind: Kind::Enum,
+                // Not zero: a catalog menu's rows are numbered by value, not
+                // from its minimum, as Note Sync (1..19) is.
                 min: 0.0,
                 max: 4.0,
                 default: 2.0,
