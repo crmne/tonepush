@@ -108,7 +108,7 @@ jobs:
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         if: runner.os == 'Windows'
         with:
-          ruby-version: '4.0'
+          ruby-version: '4.1'
       - name: Install native-packages
         if: runner.os == 'Windows'
         run: gem install native-packages --version 0.17.0 --no-document
@@ -234,7 +234,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '4.0'
+          ruby-version: '4.1'
       - name: Install native packaging
         run: gem install native-packages --version 0.17.0 --no-document
 
@@ -400,7 +400,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "4.0"
+          ruby-version: "4.1"
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Check whether this version needs publishing
@@ -452,7 +452,7 @@ jobs:
           name: hx_ruby-gem
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "4.0"
+          ruby-version: "4.1"
 
       - name: Publish to GitHub Packages
         run: |
@@ -497,7 +497,7 @@ jobs:
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '4.0'
+          ruby-version: '4.1'
       # Sign checksums.txt (checksums.txt.sig), then check the signature and
       # every listed file against the committed key. Updaters that carry the
       # key refuse releases without a valid signature.
@@ -590,7 +590,7 @@ jobs:
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '4.0'
+          ruby-version: '4.1'
       - name: Add the AppImages to checksums.txt and sign it again
         env:
           GH_TOKEN: ${{ github.token }}
