@@ -21,8 +21,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: GUI build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -32,7 +32,7 @@ jobs:
       # After the toolchain, so the cache key follows the pinned rustc. The
       # key carries no job name, so each job sets its own generation. Saves
       # only on pushes to main; pull requests restore.
-      - uses: jdx/mr-boxington-action@v1
+      - uses: jdx/mr-boxington-action@0ff597cb7a26a917e133084777f9eac911932457 # v1
         with:
           cache-generation: test-v1
       # The hardware integration tests are #[ignore]d; nothing here needs a device.
@@ -59,11 +59,11 @@ jobs:
       matrix:
         target: [x86_64-pc-windows-msvc, aarch64-pc-windows-msvc]
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       # On the pinned toolchain, as in the release workflow.
       - run: rustup target add ${{ matrix.target }}
-      - uses: jdx/mr-boxington-action@v1
+      - uses: jdx/mr-boxington-action@0ff597cb7a26a917e133084777f9eac911932457 # v1
         with:
           cache-generation: windows-runtime-v1-${{ matrix.target }}
       - run: mbx build --locked -p tonepush-cli -p tonepush-gui --target ${{ matrix.target }}
@@ -79,7 +79,7 @@ jobs:
     name: Windows installer
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '4.0'
@@ -122,11 +122,11 @@ jobs:
       run:
         working-directory: crates/hx-ruby
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       # ext/hx_ruby/Cargo.toml is copied into the gem and compiled where there is
       # no workspace and no sibling crate. Anything that only resolves inside
       # this checkout - a path dependency, or a value inherited from the
@@ -178,8 +178,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
       - name: GUI build dependencies
@@ -187,7 +187,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libxkbcommon-dev libwayland-dev libgl1-mesa-dev \
             libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
-      - uses: jdx/mr-boxington-action@v1
+      - uses: jdx/mr-boxington-action@0ff597cb7a26a917e133084777f9eac911932457 # v1
         with:
           cache-generation: lint-v1
       - run: cargo fmt --all --check
@@ -198,7 +198,7 @@ jobs:
     name: installers
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: bash packaging/test-install.sh
 
   # The flake builds the editor and the CLI from Cargo.lock and runs the tests
@@ -213,12 +213,12 @@ jobs:
       matrix:
         include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-latest","system":"x86_64-linux"}]' || '[{"os":"ubuntu-latest","system":"x86_64-linux"},{"os":"ubuntu-24.04-arm","system":"aarch64-linux"},{"os":"macos-latest","system":"aarch64-darwin"}]') }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Frees disk space on Ubuntu runners; macOS runners have enough.
-      - uses: wimpysworld/nothing-but-nix@v12
+      - uses: wimpysworld/nothing-but-nix@b2574ec1cf1462bee0a34de0fb6ff11ad3c43cb2 # v12
         if: runner.os == 'Linux'
-      - uses: cachix/install-nix-action@v32
-      - uses: nix-community/cache-nix-action@v7
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7
         with:
           save: ${{ github.ref == 'refs/heads/main' }}
           primary-key: nix-${{ matrix.system }}-${{ hashFiles('**/flake.lock') }}
